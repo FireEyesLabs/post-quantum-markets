@@ -1,0 +1,36 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.30"
+# Cancun is the newest EVM target supported by every deployment chain (Hedera, Sepolia, Unichain).
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 10000
+# Each top-level call runs as its own transaction, so gas snapshots are realistic.
+isolate = true
+fs_permissions = [{ access = "read", path = "./test/vectors" }]
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ETHFALCON/=lib/ETHFALCON/src/",
+  "ETHDILITHIUM/=lib/ETHDILITHIUM/src/",
+  "lib/ETHFALCON/:InterfaceVerifier/=lib/ETHFALCON/lib/InterfaceVerifier/src/",
+  "lib/ETHFALCON/:sstore2/=lib/ETHFALCON/lib/sstore2/contracts/",
+  "lib/ETHDILITHIUM/:InterfaceVerifier/=lib/ETHDILITHIUM/lib/InterfaceVerifier/src/",
+  "lib/ETHDILITHIUM/:sstore2/=lib/ETHDILITHIUM/lib/sstore2/contracts/",
+]
+
+[profile.default.fuzz]
+runs = 256
+
+[profile.ci.fuzz]
+runs = 1024
+
+[profile.default.invariant]
+runs = 64
+depth = 32
+
+[fmt]
+line_length = 100
