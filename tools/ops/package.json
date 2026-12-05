@@ -1,0 +1,19 @@
+{
+  "name": "@pqm/ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One-off operations scripts for Post-Quantum Markets (accounts, topics, registration, identity)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hashgraphonline/standards-sdk": "0.1.192",
+    "@hiero-ledger/sdk": "2.91.0",
+    "@pqm/hedera": "workspace:*",
+    "@pqm/pq": "workspace:*",
+    "@pqm/shared": "workspace:*",
+    "viem": "2.58.10"
+  }
+}
