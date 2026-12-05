@@ -40,3 +40,5 @@ contracts/broadcast/**/dry-run/
 # OS / editor
 .DS_Store
 *.log
+contracts/broadcast/**/*.lock
+contracts/broadcast/**/run-[0-9]*.json
