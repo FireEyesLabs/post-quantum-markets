@@ -18,6 +18,7 @@ export const ACTION_TAGS = {
   treasuryRelease: keccak256(toHex("pqm.treasury.release")),
   treasurySetOperatingAccount: keccak256(toHex("pqm.treasury.setOperatingAccount")),
   treasuryAssociate: keccak256(toHex("pqm.treasury.associate")),
+  treasurySetPayoutCap: keccak256(toHex("pqm.treasury.setPayoutCap")),
 } as const satisfies Record<string, Hex>;
 
 /** Everything an authorization signature commits to. */
@@ -143,6 +144,19 @@ export function treasuryAssociateAction(token: Address): Hex {
     encodeAbiParameters(
       [{ type: "bytes32" }, { type: "address" }],
       [ACTION_TAGS.treasuryAssociate, token],
+    ),
+  );
+}
+
+/**
+ * Action hash for changing a `PQTreasury`'s payout cap per period. `token` is the zero address for
+ * the native coin. A higher cap takes effect only after the treasury's `CAP_INCREASE_DELAY`.
+ */
+export function treasurySetPayoutCapAction(token: Address, newCap: bigint): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "bytes32" }, { type: "address" }, { type: "uint128" }],
+      [ACTION_TAGS.treasurySetPayoutCap, token, newCap],
     ),
   );
 }

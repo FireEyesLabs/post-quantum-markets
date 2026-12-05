@@ -15,11 +15,7 @@ contract PQTreasuryTest is VectorFixture {
     function setUp() public override {
         super.setUp();
         registerSubject();
-        deployCodeTo(
-            "PQTreasury.sol:PQTreasury",
-            abi.encode(authorizer, subjectId, operatingAccount),
-            treasuryAddr
-        );
+        deployTreasury(NATIVE_CAP, TOKEN_CAP);
         treasury = PQTreasury(payable(treasuryAddr));
         deployCodeTo("MockHtsToken.sol:MockHtsToken", tokenAddr);
         token = MockHtsToken(tokenAddr);
@@ -38,16 +34,51 @@ contract PQTreasuryTest is VectorFixture {
 
     // ---------------------------------------------------------------- construction
 
+    function _newTreasury(bytes32 operator, address account, uint256 period, uint256 delay)
+        internal
+        returns (PQTreasury)
+    {
+        return new PQTreasury(
+            authorizer, operator, account, period, delay, new address[](0), new uint128[](0)
+        );
+    }
+
     function test_RevertWhen_OperatorNotRegistered() public {
         vm.expectRevert(
             abi.encodeWithSelector(PQTreasury.OperatorNotRegistered.selector, bytes32(uint256(1)))
         );
-        new PQTreasury(authorizer, bytes32(uint256(1)), operatingAccount);
+        _newTreasury(bytes32(uint256(1)), operatingAccount, 1 days, 0);
     }
 
     function test_RevertWhen_ZeroOperatingAccount() public {
         vm.expectRevert(PQTreasury.ZeroAddress.selector);
-        new PQTreasury(authorizer, subjectId, address(0));
+        _newTreasury(subjectId, address(0), 1 days, 0);
+    }
+
+    function test_RevertWhen_InvalidDurations() public {
+        uint256 max = treasury.MAX_DURATION();
+        vm.expectRevert(PQTreasury.InvalidDuration.selector);
+        _newTreasury(subjectId, operatingAccount, 0, 0);
+        vm.expectRevert(PQTreasury.InvalidDuration.selector);
+        _newTreasury(subjectId, operatingAccount, max + 1, 0);
+        vm.expectRevert(PQTreasury.InvalidDuration.selector);
+        _newTreasury(subjectId, operatingAccount, 1 days, max + 1);
+    }
+
+    function test_RevertWhen_CapArraysMismatch() public {
+        vm.expectRevert(PQTreasury.LengthMismatch.selector);
+        new PQTreasury(
+            authorizer, subjectId, operatingAccount, 1 days, 0, new address[](1), new uint128[](0)
+        );
+    }
+
+    function test_InitialCaps() public view {
+        assertEq(treasury.PERIOD(), PAYOUT_PERIOD);
+        assertEq(treasury.CAP_INCREASE_DELAY(), CAP_INCREASE_DELAY);
+        assertEq(treasury.payoutCap(address(0)), NATIVE_CAP);
+        assertEq(treasury.payoutCap(tokenAddr), TOKEN_CAP);
+        assertEq(treasury.availableToRelease(address(0)), NATIVE_CAP);
+        assertEq(treasury.payoutCap(address(0xC0FFEE)), 0);
     }
 
     function test_Deposit() public {
@@ -85,6 +116,7 @@ contract PQTreasuryTest is VectorFixture {
     }
 
     function testFuzz_RevertWhen_AmountChanged(uint256 value) public {
+        value = bound(value, 0, NATIVE_CAP); // within the cap, so the signature check decides
         vm.assume(value != amount("releaseNative"));
         Step memory s = step("releaseNative");
         vm.expectRevert(PQAuthorizer.InvalidSignature.selector);
@@ -92,6 +124,7 @@ contract PQTreasuryTest is VectorFixture {
     }
 
     function test_RevertWhen_AssetChanged() public {
+        deployTreasury(NATIVE_CAP, NATIVE_CAP); // token cap high enough for the native amount
         Step memory s = step("releaseNative");
         uint256 value = amount("releaseNative");
         vm.expectRevert(PQAuthorizer.InvalidSignature.selector);
@@ -114,7 +147,7 @@ contract PQTreasuryTest is VectorFixture {
         vm.expectRevert(
             abi.encodeWithSelector(PQAuthorizer.InvalidSignatureLength.selector, 1064, 65)
         );
-        treasury.release(address(0), FUNDING, 1, new bytes(65));
+        treasury.release(address(0), NATIVE_CAP, 1, new bytes(65));
     }
 
     function test_RevertWhen_NativeTransferFails() public {
@@ -123,6 +156,112 @@ contract PQTreasuryTest is VectorFixture {
         uint256 value = amount("releaseNative");
         vm.expectRevert(PQTreasury.NativeTransferFailed.selector);
         treasury.release(address(0), value, s.nonce, s.signature);
+    }
+
+    // ---------------------------------------------------------------- payout caps
+
+    function test_RevertWhen_ValidSignatureExceedsCap() public {
+        deployTreasury(4 * 1e8, TOKEN_CAP); // below the 5 HBAR the signature approves
+        Step memory s = step("releaseNative");
+        uint256 value = amount("releaseNative");
+        vm.expectRevert(
+            abi.encodeWithSelector(PQTreasury.PayoutCapExceeded.selector, address(0), value, 4e8)
+        );
+        treasury.release(address(0), value, s.nonce, s.signature);
+        assertEq(authorizer.getSubject(subjectId).nonce, 1, "nonce not consumed");
+        assertEq(operatingAccount.balance, 0);
+    }
+
+    function test_RevertWhen_AssetHasNoCap() public {
+        deployTreasury(NATIVE_CAP, 0);
+        _release("releaseNative", address(0));
+        Step memory s = step("releaseToken");
+        uint256 value = amount("releaseToken");
+        vm.expectRevert(
+            abi.encodeWithSelector(PQTreasury.PayoutCapExceeded.selector, tokenAddr, value, 0)
+        );
+        treasury.release(tokenAddr, value, s.nonce, s.signature);
+    }
+
+    function test_CapAccumulatesWithinPeriodAndResets() public {
+        deployTreasury(7 * 1e8, TOKEN_CAP);
+        vm.warp(10 * PAYOUT_PERIOD); // start of a period
+        _release("releaseNative", address(0));
+        assertEq(treasury.availableToRelease(address(0)), 2e8);
+        _release("releaseToken", tokenAddr);
+        Step memory r = step("rotateKey");
+        authorizer.rotateKey(subjectId, falconKey(1), r.nonce, r.signature);
+
+        Step memory s = step("releaseAfterRotate");
+        uint256 value = amount("releaseNative");
+        vm.warp(11 * PAYOUT_PERIOD - 1); // last second of the same period
+        vm.expectRevert(
+            abi.encodeWithSelector(PQTreasury.PayoutCapExceeded.selector, address(0), value, 2e8)
+        );
+        treasury.release(address(0), value, s.nonce, s.signature);
+
+        vm.warp(11 * PAYOUT_PERIOD); // next period
+        assertEq(treasury.availableToRelease(address(0)), 7e8);
+        treasury.release(address(0), value, s.nonce, s.signature);
+        assertEq(operatingAccount.balance, 2 * value);
+        assertEq(treasury.availableToRelease(address(0)), 2e8);
+    }
+
+    /// @dev Runs the lifecycle to nonce 9, where the payout cap vectors start.
+    function _advanceToCapSteps() internal {
+        _advanceToRecoveredKey();
+        Step memory s = step("setOperatingAccount");
+        treasury.setOperatingAccount(newOperatingAccount, s.nonce, s.signature);
+        s = step("associateToken");
+        treasury.associateToken(tokenAddr, s.nonce, s.signature);
+    }
+
+    function test_RaiseCapTakesEffectAfterDelay() public {
+        _advanceToCapSteps();
+        uint256 raised = amount("raisedNativeCap");
+        Step memory s = step("raisePayoutCap");
+        vm.expectEmit(treasuryAddr);
+        emit PQTreasury.PayoutCapIncreaseScheduled(
+            address(0), raised, block.timestamp + CAP_INCREASE_DELAY, s.nonce
+        );
+        treasury.setPayoutCap(address(0), uint128(raised), s.nonce, s.signature);
+
+        assertEq(treasury.payoutCap(address(0)), NATIVE_CAP, "old cap until the delay passes");
+        vm.warp(block.timestamp + CAP_INCREASE_DELAY - 1);
+        assertEq(treasury.payoutCap(address(0)), NATIVE_CAP);
+        vm.warp(block.timestamp + 1);
+        assertEq(treasury.payoutCap(address(0)), raised);
+        assertEq(treasury.availableToRelease(address(0)), raised);
+    }
+
+    function test_LowerCapIsImmediateAndCancelsPendingIncrease() public {
+        _advanceToCapSteps();
+        Step memory up = step("raisePayoutCap");
+        treasury.setPayoutCap(
+            address(0), uint128(amount("raisedNativeCap")), up.nonce, up.signature
+        );
+
+        uint256 lowered = amount("loweredNativeCap");
+        Step memory down = step("lowerPayoutCap");
+        vm.expectEmit(treasuryAddr);
+        emit PQTreasury.PayoutCapChanged(address(0), NATIVE_CAP, lowered, down.nonce);
+        treasury.setPayoutCap(address(0), uint128(lowered), down.nonce, down.signature);
+
+        assertEq(treasury.payoutCap(address(0)), lowered);
+        vm.warp(block.timestamp + CAP_INCREASE_DELAY);
+        assertEq(treasury.payoutCap(address(0)), lowered, "pending increase was cancelled");
+        PQTreasury.PayoutLimit memory limit = treasury.getPayoutLimit(address(0));
+        assertEq(limit.pendingCap, 0);
+        assertEq(limit.pendingEffectiveAt, 0);
+    }
+
+    function test_RevertWhen_CapActionTampered() public {
+        _advanceToCapSteps();
+        Step memory s = step("raisePayoutCap");
+        vm.expectRevert(PQAuthorizer.InvalidSignature.selector);
+        treasury.setPayoutCap(address(0), type(uint128).max, s.nonce, s.signature);
+        vm.expectRevert(PQAuthorizer.InvalidSignature.selector);
+        treasury.setPayoutCap(tokenAddr, uint128(amount("raisedNativeCap")), s.nonce, s.signature);
     }
 
     function test_RevertWhen_TokenTransferReturnsFalse() public {

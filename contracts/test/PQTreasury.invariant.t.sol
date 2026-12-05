@@ -61,11 +61,7 @@ contract PQTreasuryInvariantTest is VectorFixture {
     function setUp() public override {
         super.setUp();
         registerSubject();
-        deployCodeTo(
-            "PQTreasury.sol:PQTreasury",
-            abi.encode(authorizer, subjectId, operatingAccount),
-            treasuryAddr
-        );
+        deployTreasury(NATIVE_CAP, TOKEN_CAP);
         treasury = PQTreasury(payable(treasuryAddr));
         vm.deal(treasuryAddr, FUNDING);
 

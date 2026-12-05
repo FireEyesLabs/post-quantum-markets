@@ -12,6 +12,11 @@ import {IPQVerifier} from "../../src/interfaces/IPQVerifier.sol";
 ///         contracts at the fixed addresses and chain ID the vectors were signed for.
 abstract contract VectorFixture is Test {
     uint256 internal constant RECOVERY_DELAY = 2 days;
+    uint256 internal constant PAYOUT_PERIOD = 1 days;
+    uint256 internal constant CAP_INCREASE_DELAY = 3 days;
+    /// @dev Default caps: generous enough for every release in the vector lifecycle.
+    uint128 internal constant NATIVE_CAP = 50 * 1e8; // 50 HBAR per day
+    uint128 internal constant TOKEN_CAP = 100 * 1e6; // 100 USDC per day
 
     string internal json;
     uint256 internal chainId;
@@ -88,6 +93,29 @@ abstract contract VectorFixture is Test {
     /// @dev Registers the vector subject with Falcon key 0 and ML-DSA key 0 as backup.
     function registerSubject() internal returns (bytes32) {
         return authorizer.register(falconKey(0), mldsaCodeHash(0), step("register").signature);
+    }
+
+    /// @dev Deploys a `PQTreasury` at the vector treasury address with the given caps for the
+    ///      native coin and the vector token.
+    function deployTreasury(uint128 nativeCap, uint128 tokenCap) internal returns (address) {
+        address[] memory tokens = new address[](2);
+        uint128[] memory caps = new uint128[](2);
+        (tokens[0], caps[0]) = (address(0), nativeCap);
+        (tokens[1], caps[1]) = (tokenAddr, tokenCap);
+        deployCodeTo(
+            "PQTreasury.sol:PQTreasury",
+            abi.encode(
+                authorizer,
+                subjectId,
+                operatingAccount,
+                PAYOUT_PERIOD,
+                CAP_INCREASE_DELAY,
+                tokens,
+                caps
+            ),
+            treasuryAddr
+        );
+        return treasuryAddr;
     }
 
     /// @dev Stores an expanded ML-DSA key with the verifier and returns its SSTORE2 pointer.

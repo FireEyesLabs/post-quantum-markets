@@ -1,14 +1,16 @@
 {
-  "PQAuthorizer.cancelRecovery": "3736265",
+  "PQAuthorizer.cancelRecovery": "3732554",
   "PQAuthorizer.finalizeRecovery": "312392",
-  "PQAuthorizer.initiateRecovery (ML-DSA-44)": "8267663",
-  "PQAuthorizer.register": "4046639",
-  "PQAuthorizer.rotateKey": "4008356",
-  "PQTreasury.associateToken": "3531453",
-  "PQTreasury.release (native)": "3777339",
-  "PQTreasury.release (token)": "3774731",
-  "PQTreasury.setOperatingAccount": "3745959",
+  "PQAuthorizer.initiateRecovery (ML-DSA-44)": "8306472",
+  "PQAuthorizer.register": "4046089",
+  "PQAuthorizer.rotateKey": "4006718",
+  "PQTreasury.associateToken": "3764717",
+  "PQTreasury.release (native)": "3804026",
+  "PQTreasury.release (token)": "3801065",
+  "PQTreasury.setOperatingAccount": "3509768",
+  "PQTreasury.setPayoutCap (lower)": "3516186",
+  "PQTreasury.setPayoutCap (schedule increase)": "3749624",
   "ZKNOX_dilithium.setKey (expanded ML-DSA-44 key)": "4837783",
   "ZKNOX_falcon.setKey": "293881",
-  "ZKNOX_falcon.verify (ERC-7913)": "3684261"
+  "ZKNOX_falcon.verify (ERC-7913)": "3683771"
 }

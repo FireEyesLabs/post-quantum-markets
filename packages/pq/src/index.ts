@@ -51,5 +51,6 @@ export {
   treasuryAssociateAction,
   treasuryReleaseAction,
   treasurySetOperatingAccountAction,
+  treasurySetPayoutCapAction,
   type AuthorizationContext,
 } from "./encoding.js";

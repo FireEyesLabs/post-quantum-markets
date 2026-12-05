@@ -33,6 +33,7 @@ import {
   treasuryAssociateAction,
   treasuryReleaseAction,
   treasurySetOperatingAccountAction,
+  treasurySetPayoutCapAction,
   type FalconKeyPair,
   type MlDsaKeyPair,
 } from "../src/index.js";
@@ -55,6 +56,8 @@ const ENV = {
 const NATIVE: Address = "0x0000000000000000000000000000000000000000";
 const RELEASE_NATIVE_AMOUNT = 5n * 10n ** 8n; // 5 HBAR in tinybars
 const RELEASE_TOKEN_AMOUNT = 25n * 10n ** 6n; // 25 USDC (6 decimals)
+const RAISED_NATIVE_CAP = 100n * 10n ** 8n; // 100 HBAR per period
+const LOWERED_NATIVE_CAP = 1n * 10n ** 8n; // 1 HBAR per period
 
 const testSeed = (label: string, bytes: number): Uint8Array =>
   shake256(toBytes(`pqm test vector seed: ${label}`), { dkLen: bytes });
@@ -118,7 +121,8 @@ const newBackupCodeHash = mlDsaKeyCodeHash(mlDsa(1).publicKey);
 const recover = recoverAction(newFalconKeyHash, newBackupCodeHash);
 
 // The lifecycle, in nonce order. Primary-key nonces: 0 register, 1-2 releases (key 0),
-// 3 rotate to key 1, 4 release (key 1), 5 cancel recovery (key 1), 6+ after recovery (key 2).
+// 3 rotate to key 1, 4 release (key 1), 5 cancel recovery (key 1), 6+ after recovery (key 2):
+// 6 release, 7 set operating account, 8 associate token, 9 raise cap, 10 lower cap.
 const steps = {
   register: falconStep(
     0,
@@ -161,6 +165,18 @@ const steps = {
     7n,
   ),
   associateToken: falconStep(2, ENV.treasury, treasuryAssociateAction(ENV.token), 8n),
+  raisePayoutCap: falconStep(
+    2,
+    ENV.treasury,
+    treasurySetPayoutCapAction(NATIVE, RAISED_NATIVE_CAP),
+    9n,
+  ),
+  lowerPayoutCap: falconStep(
+    2,
+    ENV.treasury,
+    treasurySetPayoutCapAction(NATIVE, LOWERED_NATIVE_CAP),
+    10n,
+  ),
 };
 
 const vectors = {
@@ -170,6 +186,8 @@ const vectors = {
   amounts: {
     releaseNative: RELEASE_NATIVE_AMOUNT.toString(),
     releaseToken: RELEASE_TOKEN_AMOUNT.toString(),
+    raisedNativeCap: RAISED_NATIVE_CAP.toString(),
+    loweredNativeCap: LOWERED_NATIVE_CAP.toString(),
   },
   falcon: falconKeys.map((k) => ({
     publicKey: bytesToHex(k.publicKey),

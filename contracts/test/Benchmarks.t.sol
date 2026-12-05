@@ -20,11 +20,7 @@ contract Benchmarks is VectorFixture {
         authorizer.register(falconKey(0), mldsaCodeHash(0), reg.signature);
         vm.snapshotGasLastCall("PQAuthorizer.register");
 
-        deployCodeTo(
-            "PQTreasury.sol:PQTreasury",
-            abi.encode(authorizer, subjectId, operatingAccount),
-            treasuryAddr
-        );
+        deployTreasury(NATIVE_CAP, TOKEN_CAP);
         PQTreasury treasury = PQTreasury(payable(treasuryAddr));
         deployCodeTo("MockHtsToken.sol:MockHtsToken", tokenAddr);
         MockHtsToken(tokenAddr).mint(treasuryAddr, 1_000 * 1e6);
@@ -69,5 +65,12 @@ contract Benchmarks is VectorFixture {
         s = step("associateToken");
         treasury.associateToken(tokenAddr, s.nonce, s.signature);
         vm.snapshotGasLastCall("PQTreasury.associateToken");
+
+        s = step("raisePayoutCap");
+        treasury.setPayoutCap(address(0), uint128(amount("raisedNativeCap")), s.nonce, s.signature);
+        vm.snapshotGasLastCall("PQTreasury.setPayoutCap (schedule increase)");
+        s = step("lowerPayoutCap");
+        treasury.setPayoutCap(address(0), uint128(amount("loweredNativeCap")), s.nonce, s.signature);
+        vm.snapshotGasLastCall("PQTreasury.setPayoutCap (lower)");
     }
 }
