@@ -30,7 +30,7 @@ describe("MirrorClient.getTopicMessages", () => {
       number: n,
       total,
     });
-    const first = "/api/v1/topics/0.0.5/messages?order=asc&limit=100&sequencenumber=gt:0";
+    const first = "/api/v1/topics/0.0.5/messages?order=asc&limit=100&sequencenumber=gte:1";
     const mirror = new MirrorClient(
       "https://mirror.test",
       fakeFetch({

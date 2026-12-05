@@ -82,8 +82,9 @@ export class MirrorClient {
   async getTopicMessages(topicId: string, afterSequence = 0): Promise<MirrorTopicMessage[]> {
     const out: MirrorTopicMessage[] = [];
     const pending = new Map<string, { parts: Uint8Array[]; total: number; first: string }>();
+    // The mirror node rejects `gt:0`, so the filter is written as `gte:` the next number.
     let path: string | null =
-      `/api/v1/topics/${topicId}/messages?order=asc&limit=100&sequencenumber=gt:${afterSequence.toString()}`;
+      `/api/v1/topics/${topicId}/messages?order=asc&limit=100&sequencenumber=gte:${(afterSequence + 1).toString()}`;
     while (path !== null) {
       const page: { messages: RawTopicMessage[]; links: { next: string | null } } =
         await this.get(path);
