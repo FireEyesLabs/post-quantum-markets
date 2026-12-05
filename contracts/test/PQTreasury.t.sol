@@ -74,7 +74,7 @@ contract PQTreasuryTest is VectorFixture {
 
     function test_InitialCaps() public view {
         assertEq(treasury.PERIOD(), PAYOUT_PERIOD);
-        assertEq(treasury.CAP_INCREASE_DELAY(), CAP_INCREASE_DELAY);
+        assertEq(treasury.CHANGE_DELAY(), CHANGE_DELAY);
         assertEq(treasury.payoutCap(address(0)), NATIVE_CAP);
         assertEq(treasury.payoutCap(tokenAddr), TOKEN_CAP);
         assertEq(treasury.availableToRelease(address(0)), NATIVE_CAP);
@@ -222,12 +222,12 @@ contract PQTreasuryTest is VectorFixture {
         Step memory s = step("raisePayoutCap");
         vm.expectEmit(treasuryAddr);
         emit PQTreasury.PayoutCapIncreaseScheduled(
-            address(0), raised, block.timestamp + CAP_INCREASE_DELAY, s.nonce
+            address(0), raised, block.timestamp + CHANGE_DELAY, s.nonce
         );
         treasury.setPayoutCap(address(0), uint128(raised), s.nonce, s.signature);
 
         assertEq(treasury.payoutCap(address(0)), NATIVE_CAP, "old cap until the delay passes");
-        vm.warp(block.timestamp + CAP_INCREASE_DELAY - 1);
+        vm.warp(block.timestamp + CHANGE_DELAY - 1);
         assertEq(treasury.payoutCap(address(0)), NATIVE_CAP);
         vm.warp(block.timestamp + 1);
         assertEq(treasury.payoutCap(address(0)), raised);
@@ -248,7 +248,7 @@ contract PQTreasuryTest is VectorFixture {
         treasury.setPayoutCap(address(0), uint128(lowered), down.nonce, down.signature);
 
         assertEq(treasury.payoutCap(address(0)), lowered);
-        vm.warp(block.timestamp + CAP_INCREASE_DELAY);
+        vm.warp(block.timestamp + CHANGE_DELAY);
         assertEq(treasury.payoutCap(address(0)), lowered, "pending increase was cancelled");
         PQTreasury.PayoutLimit memory limit = treasury.getPayoutLimit(address(0));
         assertEq(limit.pendingCap, 0);
@@ -299,13 +299,130 @@ contract PQTreasuryTest is VectorFixture {
         _release("releaseAfterRecovery", address(0));
     }
 
-    function test_SetOperatingAccount() public {
+    // ---------------------------------------------------------------- operating-account timelock
+
+    function _scheduleNewAccount() internal returns (uint256 effectiveAt) {
         _advanceToRecoveredKey();
         Step memory s = step("setOperatingAccount");
+        effectiveAt = block.timestamp + CHANGE_DELAY;
         vm.expectEmit(treasuryAddr);
-        emit PQTreasury.OperatingAccountChanged(operatingAccount, newOperatingAccount, s.nonce);
+        emit PQTreasury.OperatingAccountChangeScheduled(newOperatingAccount, effectiveAt, s.nonce);
         treasury.setOperatingAccount(newOperatingAccount, s.nonce, s.signature);
+    }
+
+    function test_SetOperatingAccountIsDelayed() public {
+        uint256 effectiveAt = _scheduleNewAccount();
+        assertEq(treasury.operatingAccount(), operatingAccount, "old account until the delay");
+        assertEq(treasury.pendingOperatingAccount(), newOperatingAccount);
+        assertEq(treasury.pendingOperatingAccountEffectiveAt(), effectiveAt);
+        vm.warp(effectiveAt - 1);
+        assertEq(treasury.operatingAccount(), operatingAccount);
+        vm.warp(effectiveAt);
         assertEq(treasury.operatingAccount(), newOperatingAccount);
+    }
+
+    function test_ReleasePaysOldAccountDuringDelay() public {
+        _scheduleNewAccount();
+        uint256 before = operatingAccount.balance;
+        Step memory s = step("releaseToOldAccountDuringDelay");
+        treasury.release(address(0), amount("releaseNative"), s.nonce, s.signature);
+        assertEq(operatingAccount.balance, before + amount("releaseNative"));
+        assertEq(newOperatingAccount.balance, 0);
+    }
+
+    function test_ReleasePaysNewAccountOnlyAfterDelay() public {
+        uint256 effectiveAt = _scheduleNewAccount();
+        Step memory s = step("releaseToNewAccountAfterDelay");
+        uint256 value = amount("releaseNative");
+        vm.expectRevert(PQAuthorizer.InvalidSignature.selector);
+        treasury.release(address(0), value, s.nonce, s.signature);
+
+        vm.warp(effectiveAt);
+        vm.expectEmit(treasuryAddr);
+        emit PQTreasury.OperatingAccountChanged(operatingAccount, newOperatingAccount);
+        treasury.release(address(0), value, s.nonce, s.signature);
+        assertEq(newOperatingAccount.balance, value);
+        assertEq(treasury.pendingOperatingAccountEffectiveAt(), 0, "change applied to storage");
+    }
+
+    function test_CancelOperatingAccountChange() public {
+        uint256 effectiveAt = _scheduleNewAccount();
+        Step memory s = step("cancelOperatingAccountChange");
+        vm.expectEmit(treasuryAddr);
+        emit PQTreasury.OperatingAccountChangeCancelled(newOperatingAccount, s.nonce);
+        treasury.setOperatingAccount(operatingAccount, s.nonce, s.signature);
+        vm.warp(effectiveAt + 1);
+        assertEq(treasury.operatingAccount(), operatingAccount, "change was cancelled");
+        assertEq(treasury.pendingOperatingAccount(), address(0));
+    }
+
+    // ---------------------------------------------------------------- recovery pause
+
+    /// @dev Runs the lifecycle until a recovery with the backup key is pending (nonce 5 next).
+    function _startRecovery() internal returns (address pointer) {
+        _release("releaseNative", address(0));
+        _release("releaseToken", tokenAddr);
+        Step memory r = step("rotateKey");
+        authorizer.rotateKey(subjectId, falconKey(1), r.nonce, r.signature);
+        _release("releaseAfterRotate", address(0));
+        assertFalse(treasury.payoutsPaused());
+        pointer = storeBackupKey(0);
+        authorizer.initiateRecovery(
+            subjectId,
+            vm.parseJsonBytes32(json, ".recovery.newFalconKeyHash"),
+            vm.parseJsonBytes32(json, ".recovery.newBackupCodeHash"),
+            pointer,
+            step("initiateRecovery").signature
+        );
+    }
+
+    function test_RevertWhen_ReleaseDuringRecovery() public {
+        _startRecovery();
+        assertTrue(treasury.payoutsPaused());
+        uint256 executableAt = block.timestamp + RECOVERY_DELAY;
+        Step memory s = step("releaseDuringRecovery"); // valid signature from the current key
+        uint256 value = amount("releaseNative");
+        vm.expectRevert(
+            abi.encodeWithSelector(PQTreasury.PayoutsPausedForRecovery.selector, executableAt)
+        );
+        treasury.release(address(0), value, s.nonce, s.signature);
+
+        // Still paused once the delay has passed, until someone finalizes.
+        vm.warp(executableAt);
+        vm.expectRevert(
+            abi.encodeWithSelector(PQTreasury.PayoutsPausedForRecovery.selector, executableAt)
+        );
+        treasury.release(address(0), value, s.nonce, s.signature);
+        assertEq(authorizer.getSubject(subjectId).nonce, 5, "nonce not consumed");
+    }
+
+    function test_ReleasesResumeAfterRecoveryCancelled() public {
+        _startRecovery();
+        Step memory c = step("cancelRecovery");
+        authorizer.cancelRecovery(subjectId, c.nonce, c.signature);
+        assertFalse(treasury.payoutsPaused());
+        uint256 before = operatingAccount.balance;
+        Step memory s = step("releaseAfterCancel");
+        treasury.release(address(0), amount("releaseNative"), s.nonce, s.signature);
+        assertEq(operatingAccount.balance, before + amount("releaseNative"));
+    }
+
+    function test_ReleasesResumeAfterRecoveryFinalized() public {
+        address pointer = _startRecovery();
+        Step memory c = step("cancelRecovery");
+        authorizer.cancelRecovery(subjectId, c.nonce, c.signature);
+        authorizer.initiateRecovery(
+            subjectId,
+            vm.parseJsonBytes32(json, ".recovery.newFalconKeyHash"),
+            vm.parseJsonBytes32(json, ".recovery.newBackupCodeHash"),
+            pointer,
+            step("reinitiateRecovery").signature
+        );
+        assertTrue(treasury.payoutsPaused());
+        vm.warp(block.timestamp + RECOVERY_DELAY);
+        authorizer.finalizeRecovery(subjectId, falconKey(2));
+        assertFalse(treasury.payoutsPaused());
+        _release("releaseAfterRecovery", address(0));
     }
 
     function test_AssociateToken() public {

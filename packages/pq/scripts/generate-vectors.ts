@@ -122,7 +122,9 @@ const recover = recoverAction(newFalconKeyHash, newBackupCodeHash);
 
 // The lifecycle, in nonce order. Primary-key nonces: 0 register, 1-2 releases (key 0),
 // 3 rotate to key 1, 4 release (key 1), 5 cancel recovery (key 1), 6+ after recovery (key 2):
-// 6 release, 7 set operating account, 8 associate token, 9 raise cap, 10 lower cap.
+// 6 release, 7 schedule operating-account change, 8 associate token, 9 raise cap, 10 lower cap.
+// Alternative branches reuse a nonce: `releaseDuringRecovery` (5) and `releaseAfterCancel` (6)
+// branch off before recovery, and the three operating-account steps at nonce 8 branch off after 7.
 const steps = {
   register: falconStep(
     0,
@@ -165,6 +167,36 @@ const steps = {
     7n,
   ),
   associateToken: falconStep(2, ENV.treasury, treasuryAssociateAction(ENV.token), 8n),
+  releaseDuringRecovery: falconStep(
+    1,
+    ENV.treasury,
+    treasuryReleaseAction(NATIVE, RELEASE_NATIVE_AMOUNT, ENV.operatingAccount),
+    5n,
+  ),
+  releaseAfterCancel: falconStep(
+    1,
+    ENV.treasury,
+    treasuryReleaseAction(NATIVE, RELEASE_NATIVE_AMOUNT, ENV.operatingAccount),
+    6n,
+  ),
+  releaseToOldAccountDuringDelay: falconStep(
+    2,
+    ENV.treasury,
+    treasuryReleaseAction(NATIVE, RELEASE_NATIVE_AMOUNT, ENV.operatingAccount),
+    8n,
+  ),
+  releaseToNewAccountAfterDelay: falconStep(
+    2,
+    ENV.treasury,
+    treasuryReleaseAction(NATIVE, RELEASE_NATIVE_AMOUNT, ENV.newOperatingAccount),
+    8n,
+  ),
+  cancelOperatingAccountChange: falconStep(
+    2,
+    ENV.treasury,
+    treasurySetOperatingAccountAction(ENV.operatingAccount),
+    8n,
+  ),
   raisePayoutCap: falconStep(
     2,
     ENV.treasury,

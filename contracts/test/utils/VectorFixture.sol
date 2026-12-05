@@ -13,7 +13,7 @@ import {IPQVerifier} from "../../src/interfaces/IPQVerifier.sol";
 abstract contract VectorFixture is Test {
     uint256 internal constant RECOVERY_DELAY = 2 days;
     uint256 internal constant PAYOUT_PERIOD = 1 days;
-    uint256 internal constant CAP_INCREASE_DELAY = 3 days;
+    uint256 internal constant CHANGE_DELAY = 3 days;
     /// @dev Default caps: generous enough for every release in the vector lifecycle.
     uint128 internal constant NATIVE_CAP = 50 * 1e8; // 50 HBAR per day
     uint128 internal constant TOKEN_CAP = 100 * 1e6; // 100 USDC per day
@@ -105,13 +105,7 @@ abstract contract VectorFixture is Test {
         deployCodeTo(
             "PQTreasury.sol:PQTreasury",
             abi.encode(
-                authorizer,
-                subjectId,
-                operatingAccount,
-                PAYOUT_PERIOD,
-                CAP_INCREASE_DELAY,
-                tokens,
-                caps
+                authorizer, subjectId, operatingAccount, PAYOUT_PERIOD, CHANGE_DELAY, tokens, caps
             ),
             treasuryAddr
         );

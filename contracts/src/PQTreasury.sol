@@ -13,13 +13,15 @@ import {IHRC719} from "./interfaces/IHRC719.sol";
 ///      - Native-coin amounts are in the chain's EVM unit; on Hedera that is tinybars.
 ///      - Tokens are ERC-20 compatible; on Hedera, HTS tokens through their ERC-20 facade.
 ///      - There is no owner and no admin bypass. Changing the operating account is itself an
-///        authorized action.
+///        authorized action, and takes effect only `CHANGE_DELAY` seconds after it is signed.
+///      - While a recovery of the operator's key is pending in `PQAuthorizer`, all releases are
+///        paused, whatever the signature. They resume when the recovery is finalized or cancelled.
 ///      - Payout caps use fixed periods of `PERIOD` seconds (period index
 ///        `block.timestamp / PERIOD`). Up to twice the cap can therefore leave around a period
 ///        boundary. An asset without a cap cannot be released at all.
-///      - A cap can be lowered at once, but a higher cap takes effect only `CAP_INCREASE_DELAY`
-///        seconds after it is signed. A stolen operator key cannot lift the cap and drain the
-///        treasury in one step.
+///      - A cap can be lowered at once, but a higher cap takes effect only `CHANGE_DELAY` seconds
+///        after it is signed. A stolen operator key cannot lift the cap or redirect funds at once,
+///        which leaves the operator time to start a recovery with the backup key.
 contract PQTreasury {
     /// @notice Action type tag for a release.
     bytes32 public constant RELEASE_TAG = keccak256("pqm.treasury.release");
@@ -30,7 +32,7 @@ contract PQTreasury {
     bytes32 public constant ASSOCIATE_TAG = keccak256("pqm.treasury.associate");
     /// @notice Action type tag for changing an asset's payout cap.
     bytes32 public constant SET_PAYOUT_CAP_TAG = keccak256("pqm.treasury.setPayoutCap");
-    /// @notice Upper bound for `PERIOD` and `CAP_INCREASE_DELAY`.
+    /// @notice Upper bound for `PERIOD` and `CHANGE_DELAY`.
     uint256 public constant MAX_DURATION = 365 days;
     /// @notice Hedera response code for success.
     uint256 public constant HEDERA_SUCCESS = 22;
@@ -41,8 +43,8 @@ contract PQTreasury {
     bytes32 public immutable OPERATOR;
     /// @notice Length of a payout period in seconds.
     uint256 public immutable PERIOD;
-    /// @notice Seconds before a signed cap increase takes effect.
-    uint256 public immutable CAP_INCREASE_DELAY;
+    /// @notice Seconds before a signed cap increase or operating-account change takes effect.
+    uint256 public immutable CHANGE_DELAY;
 
     /// @notice Payout limit state of one asset.
     /// @param cap Most that can be released in one period, unless a pending increase is due.
@@ -58,8 +60,12 @@ contract PQTreasury {
         uint64 pendingEffectiveAt;
     }
 
-    /// @notice The only account that funds can be released to.
-    address public operatingAccount;
+    /// @dev The only account that funds can be released to, unless a pending change is due.
+    address private _operatingAccount;
+    /// @notice Operating account that takes effect at `pendingOperatingAccountEffectiveAt`.
+    address public pendingOperatingAccount;
+    /// @notice Time from which `pendingOperatingAccount` applies; 0 if no change is pending.
+    uint64 public pendingOperatingAccountEffectiveAt;
 
     /// @dev Payout limit per asset (zero address for the native coin).
     mapping(address token => PayoutLimit) private _limits;
@@ -69,8 +75,14 @@ contract PQTreasury {
     /// @notice Funds were released to the operating account.
     /// @param token Token address, or the zero address for the native coin.
     event Released(address indexed token, address indexed to, uint256 amount, uint256 nonce);
-    /// @notice The operating account was changed.
-    event OperatingAccountChanged(address indexed previous, address indexed current, uint256 nonce);
+    /// @notice The operating account changed (at deployment, or when a scheduled change applied).
+    event OperatingAccountChanged(address indexed previous, address indexed current);
+    /// @notice An operating-account change was signed and takes effect at `effectiveAt`.
+    event OperatingAccountChangeScheduled(
+        address indexed newAccount, uint256 effectiveAt, uint256 nonce
+    );
+    /// @notice A pending operating-account change was cancelled.
+    event OperatingAccountChangeCancelled(address indexed cancelled, uint256 nonce);
     /// @notice The treasury was associated with a Hedera token.
     event TokenAssociated(address indexed token, uint256 nonce);
     /// @notice An asset's payout cap changed with immediate effect.
@@ -92,7 +104,9 @@ contract PQTreasury {
     error AssociationFailed(address token, uint256 responseCode);
     /// @notice A release would exceed the asset's payout cap for the current period.
     error PayoutCapExceeded(address token, uint256 requested, uint256 available);
-    /// @notice `PERIOD` or `CAP_INCREASE_DELAY` is out of range.
+    /// @notice Releases are paused while a recovery of the operator's key is pending.
+    error PayoutsPausedForRecovery(uint256 recoveryExecutableAt);
+    /// @notice `PERIOD` or `CHANGE_DELAY` is out of range.
     error InvalidDuration();
     /// @notice The initial cap arrays have different lengths.
     error LengthMismatch();
@@ -101,7 +115,8 @@ contract PQTreasury {
     /// @param operator Operator's subject ID in `authorizer`.
     /// @param initialOperatingAccount The agent's operating account.
     /// @param period Length of a payout period in seconds (1 to `MAX_DURATION`).
-    /// @param capIncreaseDelay Delay before a cap increase applies (0 to `MAX_DURATION`).
+    /// @param changeDelay Delay before a cap increase or operating-account change applies
+    ///        (0 to `MAX_DURATION`).
     /// @param tokens Assets with an initial cap (zero address for the native coin).
     /// @param caps Initial cap of each asset in `tokens`.
     constructor(
@@ -109,7 +124,7 @@ contract PQTreasury {
         bytes32 operator,
         address initialOperatingAccount,
         uint256 period,
-        uint256 capIncreaseDelay,
+        uint256 changeDelay,
         address[] memory tokens,
         uint128[] memory caps
     ) {
@@ -119,16 +134,16 @@ contract PQTreasury {
         if (authorizer.getSubject(operator).falconKey == address(0)) {
             revert OperatorNotRegistered(operator);
         }
-        if (period == 0 || period > MAX_DURATION || capIncreaseDelay > MAX_DURATION) {
+        if (period == 0 || period > MAX_DURATION || changeDelay > MAX_DURATION) {
             revert InvalidDuration();
         }
         if (tokens.length != caps.length) revert LengthMismatch();
         AUTHORIZER = authorizer;
         OPERATOR = operator;
         PERIOD = period;
-        CAP_INCREASE_DELAY = capIncreaseDelay;
-        operatingAccount = initialOperatingAccount;
-        emit OperatingAccountChanged(address(0), initialOperatingAccount, 0);
+        CHANGE_DELAY = changeDelay;
+        _operatingAccount = initialOperatingAccount;
+        emit OperatingAccountChanged(address(0), initialOperatingAccount);
         for (uint256 i = 0; i < tokens.length; i++) {
             _limits[tokens[i]].cap = caps[i];
             emit PayoutCapChanged(tokens[i], 0, caps[i], 0);
@@ -144,7 +159,8 @@ contract PQTreasury {
     /// @dev The operator signs `keccak256(abi.encode(RELEASE_TAG, token, amount, recipient))` with
     ///      this treasury as consumer. The recipient in the signed action must be the current
     ///      operating account, so a signature cannot redirect funds. The amount must also fit the
-    ///      asset's remaining payout cap for the current period, whatever the signature says.
+    ///      asset's remaining payout cap for the current period, and no recovery of the operator's
+    ///      key may be pending, whatever the signature says.
     /// @param token Token address, or the zero address for the native coin.
     /// @param amount Amount in the token's smallest unit (tinybars for HBAR on Hedera).
     /// @param nonce Operator's current `PQAuthorizer` nonce.
@@ -152,7 +168,10 @@ contract PQTreasury {
     function release(address token, uint256 amount, uint256 nonce, bytes calldata signature)
         external
     {
-        address recipient = operatingAccount;
+        uint64 recoveryAt = AUTHORIZER.getPendingRecovery(OPERATOR).executableAt;
+        if (recoveryAt != 0) revert PayoutsPausedForRecovery(recoveryAt);
+        _applyDueOperatingAccount();
+        address recipient = _operatingAccount;
         _consumeAllowance(token, amount);
         AUTHORIZER.authorize(
             OPERATOR, keccak256(abi.encode(RELEASE_TAG, token, amount, recipient)), nonce, signature
@@ -169,8 +188,9 @@ contract PQTreasury {
         }
     }
 
-    /// @notice Changes the operating account.
-    /// @param newAccount New operating account.
+    /// @notice Schedules a change of the operating account, which applies `CHANGE_DELAY` seconds
+    ///         later. Signing the current operating account cancels a pending change.
+    /// @param newAccount New operating account, or the current one to cancel a pending change.
     /// @param nonce Operator's current `PQAuthorizer` nonce.
     /// @param signature Operator's Falcon signature over the action.
     function setOperatingAccount(address newAccount, uint256 nonce, bytes calldata signature)
@@ -180,10 +200,34 @@ contract PQTreasury {
         AUTHORIZER.authorize(
             OPERATOR, keccak256(abi.encode(SET_OPERATING_ACCOUNT_TAG, newAccount)), nonce, signature
         );
-        address previous = operatingAccount;
-        operatingAccount = newAccount;
-        // forge-lint: disable-next-line(reentrancy-events)
-        emit OperatingAccountChanged(previous, newAccount, nonce); // only prior call: immutable AUTHORIZER
+        _applyDueOperatingAccount();
+        if (newAccount == _operatingAccount) {
+            address cancelled = pendingOperatingAccount;
+            pendingOperatingAccount = address(0);
+            pendingOperatingAccountEffectiveAt = 0;
+            // forge-lint: disable-next-line(reentrancy-events)
+            emit OperatingAccountChangeCancelled(cancelled, nonce); // only prior call: immutable AUTHORIZER
+        } else {
+            // forge-lint: disable-next-line(unsafe-typecast)
+            uint64 effectiveAt = uint64(block.timestamp + CHANGE_DELAY); // delay <= 365 days
+            pendingOperatingAccount = newAccount;
+            pendingOperatingAccountEffectiveAt = effectiveAt;
+            // forge-lint: disable-next-line(reentrancy-events)
+            emit OperatingAccountChangeScheduled(newAccount, effectiveAt, nonce); // only prior call: immutable AUTHORIZER
+        }
+    }
+
+    /// @notice The account releases pay now, including a scheduled change that is due.
+    function operatingAccount() public view returns (address) {
+        uint64 effectiveAt = pendingOperatingAccountEffectiveAt;
+        // forge-lint: disable-next-line(block-timestamp)
+        if (effectiveAt != 0 && block.timestamp >= effectiveAt) return pendingOperatingAccount; // intended delay
+        return _operatingAccount;
+    }
+
+    /// @notice Whether releases are paused because a recovery of the operator's key is pending.
+    function payoutsPaused() external view returns (bool) {
+        return AUTHORIZER.getPendingRecovery(OPERATOR).executableAt != 0;
     }
 
     /// @notice Associates the treasury with a Hedera token so it can hold it (HIP-719).
@@ -204,7 +248,7 @@ contract PQTreasury {
     }
 
     /// @notice Changes an asset's payout cap. A lower (or equal) cap applies at once and cancels
-    ///         any pending increase. A higher cap applies `CAP_INCREASE_DELAY` seconds later.
+    ///         any pending increase. A higher cap applies `CHANGE_DELAY` seconds later.
     /// @param token Token address, or the zero address for the native coin.
     /// @param newCap New cap per period, in the asset's smallest unit.
     /// @param nonce Operator's current `PQAuthorizer` nonce.
@@ -226,7 +270,7 @@ contract PQTreasury {
             emit PayoutCapChanged(token, previous, newCap, nonce); // only prior call: immutable AUTHORIZER
         } else {
             // forge-lint: disable-next-line(unsafe-typecast)
-            uint64 effectiveAt = uint64(block.timestamp + CAP_INCREASE_DELAY); // delay <= 365 days
+            uint64 effectiveAt = uint64(block.timestamp + CHANGE_DELAY); // delay <= 365 days
             limit.pendingCap = newCap;
             limit.pendingEffectiveAt = effectiveAt;
             // forge-lint: disable-next-line(reentrancy-events)
@@ -274,6 +318,21 @@ contract PQTreasury {
         }
         // forge-lint: disable-next-line(unsafe-typecast)
         limit.spent += uint128(amount); // amount <= cap - spent, so it fits in uint128
+    }
+
+    /// @dev Moves a scheduled operating-account change into effect once it is due.
+    function _applyDueOperatingAccount() private {
+        uint64 effectiveAt = pendingOperatingAccountEffectiveAt;
+        // forge-lint: disable-next-line(block-timestamp)
+        if (effectiveAt != 0 && block.timestamp >= effectiveAt) {
+            // intended delay
+            address previous = _operatingAccount;
+            _operatingAccount = pendingOperatingAccount;
+            pendingOperatingAccount = address(0);
+            pendingOperatingAccountEffectiveAt = 0;
+            // forge-lint: disable-next-line(reentrancy-events)
+            emit OperatingAccountChanged(previous, _operatingAccount); // only prior call: view on immutable AUTHORIZER
+        }
     }
 
     /// @dev Moves a pending increase into `cap` once it is due.
