@@ -1,0 +1,21 @@
+{
+  "name": "@pqm/hedera",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hedera clients for Post-Quantum Markets: mirror node, HCS, JSON-RPC failover and PQTreasury",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.91.0",
+    "@pqm/pq": "workspace:*",
+    "@pqm/shared": "workspace:*",
+    "viem": "2.58.10"
+  }
+}
