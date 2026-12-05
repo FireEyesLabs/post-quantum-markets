@@ -3,7 +3,8 @@
  * saved by the offline signing tool. Every field is recomputed from the public keys, and the call
  * is simulated on the mirror node (which runs the Falcon verifier) before it is sent.
  *
- * Usage: pnpm --filter @pqm/ops exec tsx src/register-operator.ts <pqm-registration-testnet.json>
+ * Usage: pnpm --filter @pqm/ops exec tsx src/register-operator.ts <pqm-registration-testnet.json> [--dry-run]
+ * With `--dry-run` it stops after the simulation and sends nothing.
  */
 import { readFileSync } from "node:fs";
 
@@ -35,7 +36,8 @@ interface Bundle {
   digest: Hex;
 }
 
-const path = process.argv[2];
+const [path, flag] = process.argv.slice(2);
+const dryRun = flag === "--dry-run";
 if (path === undefined) throw new Error("usage: register-operator.ts <registration file>");
 const bundle = JSON.parse(readFileSync(path, "utf8")) as Bundle;
 const config = loadConfig();
@@ -89,6 +91,7 @@ const deployer = loadDeployer();
 const mirror = new MirrorClient(config.hedera.mirrorNodeUrl);
 await mirror.call(authorizer, data, deployer.account.address, 6_000_000);
 log("simulation passed: the proof of possession verifies on Hedera's EVM");
+if (dryRun) process.exit(0);
 
 const { walletClient, publicClient } = createRelayClients(config, deployer.account);
 const hash = await walletClient.sendTransaction({
