@@ -1,0 +1,7 @@
+# Gitleaks configuration: the default rules, plus one path allowlist.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Shared PQ test vectors: public keys, digests and signatures derived from public labels (no secret keys)."
+paths = ['''^contracts/test/vectors/pq-vectors\.json$''']
