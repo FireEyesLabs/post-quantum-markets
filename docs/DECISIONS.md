@@ -819,6 +819,46 @@ Sources:
 
 `PQTreasury` is not deployed on these networks. It is deployed on Hedera testnet at M2.
 
+## D-34 Hedera testnet budget and deployment (M2) — Done
+
+**Maintainer decision.** The faucet gives 100 testnet HBAR a day, so M2 must fit in 100 HBAR:
+
+- The deployments and the operator registration are unchanged.
+- `PQTreasury` is funded with 10 HBAR, enough for one real test payout.
+- The agent starts with 30 HBAR.
+- The rest is kept for retries.
+
+**Result so far.**
+
+- `ZKNOX_falcon`, `ZKNOX_dilithium` and `PQAuthorizer` cost 13.6 HBAR (7.18M gas). Creating the agent account with 30 HBAR cost 31.1 HBAR. The deployer has about 55 HBAR left.
+- The agent's float threshold is lowered from 20 to 10 HBAR, so the smaller balance does not trigger a top-up request at once.
+- HashScan's own Sourcify server now redirects to the main Sourcify server, which supports Hedera testnet (chain 296). Contracts are verified there.
+- Addresses, transactions and costs are in `docs/DEPLOYMENTS.md`.
+
+## D-35 Patch to `@hiero-ledger/sdk` for Workers — Done
+
+The SDK's browser build hashes transactions with `window.crypto`. Workers have no `window`, so every HCS write failed _after_ it reached consensus, and chunked messages stopped after the first chunk.
+
+- **Fix.** A one-line `pnpm patch` (`patches/@hiero-ledger__sdk@2.91.0.patch`) uses `globalThis.crypto` instead. A global `window` shim was rejected: protobufjs and forge pick their global object by checking for `window`.
+- **Deploy note.** Durable Objects kept running the old code for several minutes after the fix was deployed. After a deploy that changes Durable Object code, check one real write before relying on it.
+- **Mirror node.** The topic-message query used `sequencenumber=gt:0`, which the mirror node rejects. It now uses `gte:1`. The unit test had the same wrong URL in its mock, so the test now uses the corrected URL.
+
+## D-36 Ledger corrections and at-most-once costs — Done
+
+HCS entries cannot be changed or deleted, so mistakes are fixed by appending.
+
+- **Correction entries.** An entry of kind `correction` lists the `seq` numbers it voids, with a reason. P&L and reports skip voided entries. The first one (ledger topic, `seq` 7) voids four duplicate compute-cost entries written while the D-35 bug made successful writes report errors.
+- **Daily compute cost.** The agent now marks the day as recorded _before_ it writes the entry. A write can reach consensus and still report an error, and a duplicate would overstate costs. A missed day shows in `lastError` on `/status`.
+- **Resync.** After rebuilding its state from the mirror node, the ledger counts only the entries after the last checkpoint. It used to count every entry, which caused one extra checkpoint.
+
+## D-37 Operator key files kept out of git — Done
+
+The signing page saves `pqm-primary-falcon512.key.json`, `pqm-backup-mldsa44.key.json` and `pqm-offline-slhdsa.key.json`. None of these matched `.gitignore`. Now:
+
+- `.gitignore` covers `*.key.json`, browser duplicates such as `*.key (1).json`, and `pqm-*key*`, in any folder.
+- CI fails if any JSON file in the history contains `"format": "pqm.keyfile.v1"`. The files are encrypted, so gitleaks would not recognise them.
+- Operators should still keep key files outside the repository (see `SECURITY.md`).
+
 ## Changes accepted on 2026-12-05
 
 The maintainer accepted proposals 1–10 from the M0 report, with the adjustments recorded in D-03, D-05, D-13, D-15, D-18, D-20 and D-21. Brief revision 2 reflects all of them.
