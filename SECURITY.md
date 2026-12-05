@@ -9,8 +9,45 @@ Please report vulnerabilities privately through GitHub's private vulnerability r
 Post-Quantum Markets protects **ownership and authorization at the application layer** with post-quantum signatures. It does not change the security of the underlying networks:
 
 - Hedera, Ethereum and Unichain still use ECDSA, Ed25519 or BLS for transactions and consensus.
-- The agent's operating account on Hedera is controlled by a classical key. Only the small working float is exposed to that key. Capital held in `PQTreasury` can only be released with a Falcon signature.
+- The agent's operating account on Hedera is controlled by a classical key. Only the small working float is exposed to that key. Capital held in `PQTreasury` can only be released with the operator's Falcon signature, and only up to a payout cap per period.
 - Contracts call `PQAuthorizer` to check post-quantum signatures. A transaction that carries such a signature is still sent from a classical account. The post-quantum signature decides _whether_ an action is allowed, not _who_ pays the gas.
+
+## Key custody
+
+Each key has one holder and one job. No key that can move treasury funds is ever available to the agent.
+
+| Key                     | Algorithm                | Held by          | Where it lives                                                        | What it can do                                                                                                                                         |
+| ----------------------- | ------------------------ | ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Operator primary key    | Falcon-512               | The operator     | Offline, in a passphrase-encrypted file on the operator's own machine | Approve `PQTreasury` releases (within the payout cap), change the operating account or a payout cap, associate a token, rotate keys, cancel a recovery |
+| Operator backup key     | ML-DSA-44                | The operator     | Offline, stored separately from the primary key                       | Start a recovery, which takes effect only after `RECOVERY_DELAY`                                                                                       |
+| Operator hash-based key | SLH-DSA                  | The operator     | Offline                                                               | Nothing on-chain yet (see Known limitations)                                                                                                           |
+| Agent operating account | Hedera ECDSA or Ed25519  | The agent Worker | Cloudflare Worker secret                                              | Spend the working float only                                                                                                                           |
+| Agent signing keys      | Falcon-512 and ML-DSA-44 | The agent Worker | Cloudflare Worker secrets                                             | Sign the agent's own records and ENS actions. They are separate `PQAuthorizer` subjects and cannot authorize anything on `PQTreasury`                  |
+| Testnet deployer        | ECDSA                    | Maintainers      | A git-ignored file on the build machine                               | Deploy contracts on test networks only. It is never used on a mainnet and never holds real value                                                       |
+
+**How a top-up works**
+
+1. The agent notices its working float is low. It prepares a release request: chain, treasury, asset, amount, operating account and the operator's current nonce. It sends the request to the operator.
+2. The operator opens the request in the offline signing tool. The tool rebuilds the exact action from the request's fields and shows it in plain language. It never signs a digest supplied from outside.
+3. The operator signs. The signature leaves the operator's machine, but the key does not.
+4. Anyone, usually the agent, submits the signature in a `release` transaction. A signature is only valid for that exact asset, amount, destination, treasury, chain and nonce, so passing it over the network is safe.
+
+**Limits that hold even with a valid signature**
+
+- **Destination.** `release` pays only the treasury's current operating account.
+- **Payout cap.** Each asset has a cap per period, enforced by `PQTreasury`. An asset with no cap cannot be released. Lowering a cap takes effect at once. Raising one takes effect only after `CAP_INCREASE_DELAY`, so a stolen key cannot raise the cap and drain the treasury in one step. The period is fixed, so up to twice the cap can leave across a period boundary.
+- **Replay.** Each signature is bound to a nonce, the chain, the authorizer and the treasury.
+
+**If the operator's primary key is stolen**
+
+- The attacker can release at most the payout cap per period, and can change the operating account to an address they control.
+- The attacker can cancel a recovery started with the backup key, because the primary key is allowed to cancel recoveries. This protects against a stolen backup key, at the cost of this case.
+- The payout cap therefore limits the loss rate, not the total loss. The treasury should hold no more than the operator is prepared to lose over the time it takes to notice and react.
+
+**If the agent Worker is compromised**
+
+- The attacker gets the working float in the operating account and the agent's own signing keys.
+- The attacker cannot move treasury funds. The most they can do is send fake release requests, which the operator sees in plain language before signing.
 
 ## Known limitations
 
@@ -23,7 +60,8 @@ Post-Quantum Markets protects **ownership and authorization at the application l
   - The on-chain verifiers (ZKNOX `ZKNOX_falcon` and `ZKNOX_dilithium`) are research code that their authors describe as unaudited.
   - The off-chain library (`@noble/post-quantum`) has been self-audited but not independently audited. It is not constant-time.
   - This project pins specific commits of each but does not audit them.
-- **Guardrails on the operating account are software-enforced.** Spending limits on the agent's operating account are enforced by the agent's Risk module. Limits on `PQTreasury` are enforced by the contract.
+- **Guardrails on the operating account are software-enforced.** Spending limits on the agent's operating account are enforced by the agent's Risk module. Limits on `PQTreasury` (destination and payout cap) are enforced by the contract.
+- **ML-DSA keys are trusted as registered.** `ZKNOX_dilithium` uses the expanded public key it is given and does not check it against a real ML-DSA public key. The verifier's authors treat this as intended: whoever registers a key is trusted to have expanded it correctly. `PQAuthorizer` stores a commitment to the backup key that only the primary key can set or change, and `@pqm/pq` computes that commitment from a real ML-DSA-44 public key.
 - **ENS scope.** `isQuantumSafe` checks ownership and roles only up to the fleet's own name. Everything above it (`.eth` and the root) is controlled by ENS governance.
 - **Third-party services.** Paid inference and data come from young third-party x402 sellers. See `docs/EXTERNAL_SERVICES.md`.
 
