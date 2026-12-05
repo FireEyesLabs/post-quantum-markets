@@ -1,0 +1,9 @@
+contracts/lib
+contracts/out
+contracts/cache
+contracts/broadcast
+pnpm-lock.yaml
+**/dist
+docs/BUILD_BRIEF.md
+contracts/snapshots
+contracts/test/vectors
