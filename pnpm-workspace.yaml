@@ -1,7 +1,15 @@
 packages:
   - "packages/*"
   - "apps/*"
+  - "tools/*"
 allowBuilds:
+  "@reown/appkit": false
+  bufferutil: false
   esbuild: true
+  keccak: false
+  protobufjs: false
+  utf-8-validate: false
+  workerd: true
 minimumReleaseAgeExclude:
   - viem@2.58.10
+  - "@cloudflare/workers-types@5.20261203.1"

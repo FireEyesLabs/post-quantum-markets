@@ -1,0 +1,54 @@
+{
+  "network": "testnet",
+  "hedera": {
+    "chainId": 296,
+    "mirrorNodeUrl": "https://testnet.mirrornode.hedera.com",
+    "rpcUrls": ["https://testnet.hashio.io/api", "https://296.rpc.thirdweb.com"],
+    "explorerUrl": "https://hashscan.io/testnet"
+  },
+  "contracts": {
+    "authorizer": null,
+    "treasury": null
+  },
+  "tokens": [
+    {
+      "symbol": "HBAR",
+      "decimals": 8,
+      "address": "0x0000000000000000000000000000000000000000",
+      "entityId": null
+    },
+    {
+      "symbol": "USDC",
+      "decimals": 6,
+      "address": "0x0000000000000000000000000000000000068cda",
+      "entityId": "0.0.429274"
+    }
+  ],
+  "topics": {
+    "ledger": null,
+    "decisions": null
+  },
+  "agent": {
+    "accountId": null,
+    "evmAddress": null,
+    "checkpointPublicKey": null
+  },
+  "operator": {
+    "subjectId": null
+  },
+  "ledger": {
+    "checkpointEveryEntries": 20,
+    "checkpointEveryMinutes": 60
+  },
+  "loop": {
+    "enabled": true,
+    "alarmIntervalSeconds": 30
+  },
+  "treasury": {
+    "floatMinimumTinybar": "2000000000",
+    "topUpTinybar": "500000000"
+  },
+  "costs": {
+    "computeUsdPerDay": "0.1667"
+  }
+}

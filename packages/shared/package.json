@@ -1,0 +1,22 @@
+{
+  "name": "@pqm/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared configuration, message formats and types for Post-Quantum Markets",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config/*.json": "./config/*.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pqm/pq": "workspace:*",
+    "viem": "2.58.10",
+    "zod": "4.6.7",
+    "@noble/hashes": "2.4.0"
+  }
+}
