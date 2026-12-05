@@ -114,13 +114,15 @@ export class MarketMakerDO extends DurableObject<Env> {
     const day = new Date().toISOString().slice(0, 10);
     if ((await this.ctx.storage.get<string>("computeDay")) === day) return;
     if (this.config.topics.ledger === null) return;
+    // At most once per day: a write can reach consensus and still report an error, and a
+    // duplicate cost would overstate expenses. A missed day shows up in `lastError`.
+    await this.ctx.storage.put("computeDay", day);
     await this.log("ledger", "cost", {
       category: "compute",
       usd: this.config.costs.computeUsdPerDay,
       day,
       basis: "Workers Paid plan, USD 5 per month, amortised per day",
     });
-    await this.ctx.storage.put("computeDay", day);
   }
 
   /** Creates a release request for the operator and records it on the decisions topic. */

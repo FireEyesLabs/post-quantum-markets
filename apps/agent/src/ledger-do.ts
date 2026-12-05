@@ -116,17 +116,20 @@ export class LedgerDO extends DurableObject<Env> {
       topicId,
     );
     let head: ChainHead = { nextSeq: 0, head: genesisHash(ctx) };
+    let entriesSinceCheckpoint = 0;
     if (messages.length > 0) {
       const result = verifyChain(messages, ctx, this.checkpointKey().publicKey);
       if (!result.ok) {
         throw new Error(`topic ${topicId} failed verification: ${result.errors.join("; ")}`);
       }
       head = { nextSeq: result.entries.length, head: result.head };
+      const lastCheckpoint = result.entries.findLastIndex((e) => e.kind === "checkpoint");
+      entriesSinceCheckpoint = result.entries.length - (lastCheckpoint + 1);
     }
     const state: LedgerState = {
       ...head,
       topicId,
-      entriesSinceCheckpoint: head.nextSeq,
+      entriesSinceCheckpoint,
       lastCheckpointAt: Date.now(),
     };
     await this.ctx.storage.put(STATE_KEY, state);
@@ -166,7 +169,11 @@ export class LedgerDO extends DurableObject<Env> {
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(task, task);
+    const run = this.queue.then(task, task).catch((error: unknown) => {
+      // The stack does not survive the RPC boundary, so log it here.
+      console.error("ledger write failed", error instanceof Error ? error.stack : error);
+      throw error;
+    });
     this.queue = run.catch(() => undefined);
     return run;
   }

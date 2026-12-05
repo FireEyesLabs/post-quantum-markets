@@ -121,6 +121,10 @@ app.route("/admin", admin);
 
 app.onError((error, c) => {
   console.error(error);
+  // Admin callers are authenticated, so they get the detail; public callers only the error name.
+  if (c.req.path.startsWith("/admin/")) {
+    return c.json({ error: error.name, message: error.message }, 500);
+  }
   return c.json({ error: error.name }, 500);
 });
 
