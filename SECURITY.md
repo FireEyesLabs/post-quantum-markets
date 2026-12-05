@@ -10,7 +10,7 @@ Post-Quantum Markets protects **ownership and authorization at the application l
 
 - Hedera, Ethereum and Unichain still use ECDSA, Ed25519 or BLS for transactions and consensus.
 - The agent's operating account on Hedera is controlled by a classical key. Only the small working float is exposed to that key. Capital held in `PQTreasury` can only be released with a Falcon signature.
-- Contracts call `PQAuthorizer` to check post-quantum signatures. A transaction that carries such a signature is still sent from a classical account. The post-quantum signature decides *whether* an action is allowed, not *who* pays the gas.
+- Contracts call `PQAuthorizer` to check post-quantum signatures. A transaction that carries such a signature is still sent from a classical account. The post-quantum signature decides _whether_ an action is allowed, not _who_ pays the gas.
 
 ## Known limitations
 

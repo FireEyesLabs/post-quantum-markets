@@ -7,10 +7,12 @@ A self-funding market-making agent on Hedera. Its ownership and authorization ar
 **Security scope:** the underlying networks still use classical signatures for transactions and consensus. Post-Quantum Markets protects ownership and authorization at the application layer. See [SECURITY.md](SECURITY.md).
 
 ## Documentation
+
 - [Build brief](docs/BUILD_BRIEF.md)
 - [Decisions](docs/DECISIONS.md)
 - [External services](docs/EXTERNAL_SERVICES.md)
 - [Economics](docs/ECONOMICS.md)
 
 ## Licence
+
 [MIT](LICENSE)
