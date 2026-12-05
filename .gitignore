@@ -1,0 +1,42 @@
+# Private notes (never commit)
+PRIVATE_NOTES.md
+
+# Secrets and environment files
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+
+# Key material
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+keys/
+secrets/
+*.secret
+*-key.json
+*_key.json
+keystore*/
+id_rsa*
+id_ed25519*
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.wrangler/
+coverage/
+
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+
+# OS / editor
+.DS_Store
+*.log

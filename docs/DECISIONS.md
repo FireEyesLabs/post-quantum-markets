@@ -1,0 +1,539 @@
+# Decisions
+
+This file records each point where the build brief (`docs/BUILD_BRIEF.md`) was checked against current documentation, source code or live systems, what was found, and what the project does as a result.
+
+Status values:
+- **Confirmed**: the brief's assumption holds and was tested.
+- **Accepted**: the brief's assumption did not hold. The alternative was approved by the maintainer on 2026-12-05 and is reflected in brief revision 2.
+- **Open**: a decision the maintainer still has to make.
+
+All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was run, not only read in documentation. Local tests ran `wrangler` 4.171.0 (local `workerd`) and Foundry 1.9.0.
+
+---
+
+## Summary
+
+| # | Topic | Status | One-line result |
+|---|---|---|---|
+| D-01 | Hedera tooling in Cloudflare Workers | Confirmed | Hiero SDK (gRPC-web), Agent Kit v4, viem and the mirror node all run in `workerd` |
+| D-02 | Workers plan | Accepted | The Free plan's 10 ms CPU limit is too low, so the Workers Paid plan is needed |
+| D-03 | Trading venue | Accepted | The SaucerSwap V3 order book is real but mainnet-only, has no maker rebates and has thin flow. The proposal is a V2 range manager as the main earner, with V3 maker quotes added at M7 |
+| D-04 | Agent spending limits | Accepted | There is no public "agent account spending limit" API, so limits are enforced in code and the claims are scoped to match |
+| D-05 | Guardrail enforcement with `PQAuthorizer` on Hedera | Accepted | Funds held in a plain Hedera account cannot be gated by a contract. Enforcement happens in the agent, with the approval recorded on-chain |
+| D-06 | HCS message size and signing | Accepted | Messages are limited to 1024 B. An ML-DSA-44 signature alone is 2420 B, so signing moves to hash-chained entries with signed checkpoints |
+| D-07 | x402 on Hedera | Confirmed | `@x402/hedera` v2 and Blocky402 work on testnet and mainnet. The server runs in `workerd` with lazy initialisation |
+| D-08 | Paid inference and data on Hedera | Confirmed, with risk | Rhizo (LLM) and Vouch (data) accept Hedera payment. Both are young third-party services |
+| D-09 | Free data sources | Accepted | "Uniswap prices via RPC" does not apply on Hedera, so Chainlink on Hedera and the SaucerSwap pools are used instead |
+| D-10 | Agent identity | Superseded by D-21 | Use ERC-8004 on Hedera testnet plus HCS-14/HOL. The HOL broker has no Hedera ERC-8004 registry. UCP has no Hedera directory |
+| D-11 | Post-quantum libraries (off-chain) | Confirmed | `@noble/post-quantum` 0.7.1 provides ML-DSA, Falcon-512 and SLH-DSA, all tested in `workerd` |
+| D-12 | Falcon verifier (on-chain) and gas | Confirmed | ZKNOX NIST Falcon-512 costs 3.69M gas (measured). An end-to-end test with noble-generated signatures passes |
+| D-13 | SLH-DSA backup key on-chain | Accepted | There is no Solidity verifier for the standard SLH-DSA parameter sets. The proposal is an ML-DSA-44 backup key instead |
+| D-14 | ENSv2 on Sepolia | Confirmed, with changes | ENSv2 is live. Enhanced Access Control needs one resolver per agent, and `PQAccount` must accept ERC-1155 |
+| D-15 | `isQuantumSafe` "up to the root" | Accepted | It can never be true, because the root and `.eth` belong to ENS. The proposal is to check up to the fleet's own name |
+| D-16 | Uniswap v4 on Unichain Sepolia | Confirmed | v4 is live (chain 1301). The hook sees `PositionManager` as the sender, so position identity comes from the token ID |
+| D-17 | Repository layout | Done | `BUILD_BRIEF.md` was moved from the repository root to `docs/`, as §4 specifies |
+| D-18 | `PQTreasury` and the real cost of verification on Hedera | Accepted | A vault on Hedera EVM. One Falcon verification costs 3,692,089 gas (measured on Hedera), about 6.98 HBAR or $0.31 |
+| D-19 | Mainnet RPC | Accepted | Hashio first, with automatic failover to thirdweb's public RPC. HCS and mirror node reads never use the RPC |
+| D-20 | LARI rewards | Accepted | Tracked as incentives, separate from counterparty revenue |
+| D-21 | Identity on mainnet | Accepted | HCS-14 UAID with an HCS-11 profile plus a HOL registry listing. ERC-8004 only as a testnet addition |
+| D-22 | Project name | Done | "Lattice" was renamed to "Post-Quantum Markets", short name `pqm` |
+
+---
+
+## D-01 Hedera tooling in Cloudflare Workers — Confirmed (tested)
+
+The brief (§5.1) asks which Hedera tooling runs inside Workers.
+
+| Tool | Version | Runs in `workerd`? | How it was tested | Gzipped bundle |
+|---|---|---|---|---|
+| `@hiero-ledger/sdk` (successor to `@hashgraph/sdk`) | 2.91.0 | **Yes**, via the browser build (gRPC-web over `fetch`) | A `TransactionReceiptQuery` round trip to testnet consensus nodes returned `RECEIPT_NOT_FOUND` from the network, which proves the full gRPC-web path. Building and signing a `TopicMessageSubmitTransaction` (3000 B split into 3 chunks) also worked. The bundle contains `GrpcWebFrameParser` and no `@grpc/grpc-js` or `http2` | 661 KiB |
+| `@hashgraph/sdk` | 2.81.0 (last release, 2026-03) | Not used | Superseded by `@hiero-ledger/sdk` | — |
+| `@hashgraph/hedera-agent-kit` (v4) | 4.2.0 | **Yes** | Imported core, plugins and policies, and listed 10 core plugins. The `hooks` entry imports Node `crypto` and `zlib`, so it needs `nodejs_compat` | 791 KiB |
+| `hedera-agent-kit` (v3, unscoped) | 3.8.2 | Yes, but heavy | It bundles LangChain, AI SDK, ElizaOS and `@hashgraph/sdk` 2.80, which means two copies of the SDK | 1667 KiB |
+| JSON-RPC relay (Hashio) with `viem` | viem 2.58.10 | **Yes** | `getBlockNumber` and `getChainId` (296) against `https://testnet.hashio.io/api` | — |
+| Mirror node REST | API 0.167.1 | **Yes** | `fetch` for `/network/nodes` and `/topics/{id}/messages` | — |
+
+Notes:
+- **Free balance queries are gone.** `AccountBalanceQuery` is deprecated and the SDK refuses to send it. Balances come from the mirror node (`/api/v1/accounts/{id}`).
+- **gRPC-web endpoints are hard-coded in the SDK** (`testnet-node0X-00-grpc.hedera.com:443`, `nodeNN.swirldslabs.com:443`). The address book's `grpc_proxy_endpoint` field (HIP-1046) is empty today, so a node change would need an SDK update.
+- **Hashio is meant for development only.** Production should use a keyed RPC provider, because Workers share egress IPs and Hashio rate-limits per IP.
+- **The relay rejects `eth_sendTransaction` and `eth_signTypedData`.** Transactions are signed locally and sent with `eth_sendRawTransaction`.
+- **No SaucerSwap plugin in Agent Kit core.** A third-party plugin exists (`hak-saucerswap-plugin` 1.0.1), but it was not tested.
+
+**Decision.** The market loop (`MarketMakerDO`) uses `@hiero-ledger/sdk`, the mirror node and `viem` directly. It is deterministic and has no LLM framework. The Brain uses Hedera Agent Kit **v4** (`@hashgraph/hedera-agent-kit`) for its tool layer: HCS, HTS, account queries and the policy hooks. This uses the same SDK copy, so only one SDK ends up in the bundle. The unscoped v3 package is not used.
+
+Sources:
+- https://github.com/hiero-ledger/hiero-sdk-js
+- https://www.npmjs.com/package/@hiero-ledger/sdk
+- https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1046.md
+- https://www.npmjs.com/package/@hashgraph/hedera-agent-kit
+- https://github.com/hashgraph/hedera-agent-kit-js
+- https://docs.hedera.com/hedera/core-concepts/smart-contracts/json-rpc-relay
+- https://github.com/hiero-ledger/hiero-json-rpc-relay/blob/main/docs/rpc-api.md
+- https://github.com/hiero-ledger/hiero-json-rpc-relay/blob/main/docs/rate-limiting.md
+- https://docs.hedera.com/hedera/sdks-and-apis/rest-api
+
+## D-02 Workers plan — Accepted
+
+On the Workers Free plan, each request gets **10 ms of CPU**. On the Paid plan the default is 30 s (raisable to 5 min), and Durable Object alarms get 30 s by default. Measured costs in `workerd`:
+
+- ML-DSA-44 signing: about 7 ms
+- Falcon-512 signing: 3–6 ms
+- Falcon-512 key generation: about 70 ms
+- SLH-DSA signing: 0.2–1.7 s
+
+A single tick that signs and talks to the network would not fit in 10 ms.
+
+**Decision (accepted).** Use the **Workers Paid** plan on the maintainer's Cloudflare account. The $5/month fee is recorded in the ledger as an amortised compute cost. Generate all keys offline and never inside a Worker.
+
+Sources:
+- https://developers.cloudflare.com/workers/platform/limits/
+- https://developers.cloudflare.com/durable-objects/platform/limits/
+- https://developers.cloudflare.com/workers/platform/pricing/
+
+## D-03 Trading venue — Accepted
+
+The brief (§5.2) assumed a SaucerSwap V3 order book with maker rebates and a testnet, and named a V2 concentrated-liquidity range as the fallback.
+
+**Findings (tested against the live API)**
+- **V3 is a real central limit order book**, launched on mainnet on 2026-06-12 after a Halborn audit.
+  - Matching happens off-chain and settlement happens on-chain through `PartialFillLimitOrderReactor` (`0xa2c2713E82B47DCB3B0bae75199C81fcd185b86C`, `0.0.10527650`).
+  - Orders are signed with EIP-712. They can also be signed with Hedera ED25519 keys through a prefix byte.
+  - Tokens stay in the trader's own account until settlement, which matches the brief's "no custody" rule.
+  - Order types include maker-only orders.
+  - Orders are placed in two steps (`/orders/build`, then `/orders/save`) after a challenge-based login. There are WebSockets for market depth and user events.
+- **No maker rebates.** `GET /books` returns `makerFeePips: 0` on all 5 markets. The rebates described in the docs are not live.
+- **Little external flow.**
+  - Only HBAR/USDC trades, at about $12.9k in 24 h. Its spread is about 40% (bid 0.0433, ask 0.0652).
+  - The other 4 markets have had no volume in 24 h.
+  - Minimum order size is 15 USDC.
+  - An AMM backstop is enabled, so takers may route to the V2 pools instead of resting orders.
+- **The testnet order-book API returns HTTP 503.** V3 cannot be developed on testnet.
+- **Account onboarding.** V3 accounts go through onboarding, and terms are accepted server-side. The account holder must do that step.
+- **V2 USDC/HBAR 0.15% is where the volume is.**
+  - It has about $2.6M TVL and about $1.34M of daily volume (7-day average).
+  - Testnet has 37 V2 pools, which is enough to test the plumbing, though there is no organic flow.
+  - V2 positions also earn LARI rewards in SAUCE and HBAR.
+  - Each mint or increase costs a $0.05 fee, read on-chain via `mintFee()`.
+
+**Decision (accepted)**
+
+Accepted with one adjustment: LARI rewards are tracked separately from swap fees (D-20). V3 quoting is a stretch goal for M7. The current V3 spread and volume are recorded in `docs/ECONOMICS.md` as the opportunity.
+
+1. **Main earner: an active V2 USDC/HBAR 0.15% range manager.** This means the brief's fallback becomes the primary venue. It is built and tested on testnet in M3.
+2. **Stretch goal for M7 (mainnet only): V3 HBAR/USDC maker-only quotes.** They use the V2 pool price as the fair-value reference. They are pitched as tightening a wide book, not as earning rebates. They are tested with minimum-size (15 USDC) orders under the capital cap.
+3. **Scope of "no custody".** For V2, the funds sit in the SaucerSwap pool and the position NFT sits in the agent's own account. The only project contract that holds funds is `PQTreasury` (D-18), and it has no admin key. The README will say this.
+
+Sources:
+- https://docs.saucerswap.finance/protocol/saucerswap-v3.md
+- https://docs.saucerswap.finance/changelog.md
+- https://docs.saucerswap.finance/protocol/saucerswap-v3/fees.md
+- https://docs.saucerswap.finance/api-reference/orderbook/authentication.md
+- https://docs.saucerswap.finance/resources/market-makers.md
+- https://docs.saucerswap.finance/developerx/contract-deployments
+- https://docs.saucerswap.finance/developers/v2/liquidity/liquidity-position-fee.md
+- https://docs.saucerswap.finance/protocol/saucerswap-v2/lari-weights.md
+- Live: https://orderbook-api.saucerswap.finance/books
+- Live: https://orderbook-api.saucerswap.finance/signature/domain
+
+## D-04 Agent spending limits — Accepted
+
+The brief (§5.4) assumes a "Hedera Agent Account spending limits" API.
+
+**Findings**
+- **"Hedera Agent Accounts" is only an early-access product page.** It has no public SDK, API or HIP. Secondary sources suggest testnet in Q1 2027; that is low confidence.
+- **No HIP covers it.** None mentions "agent account" or "spending limit".
+- **HIP-1195 (hooks on allowances)** is Approved, not Final, and hooks are disabled by default in v0.74.
+- **What works today:**
+  - HIP-336 allowances
+  - threshold and KeyList keys
+  - HIP-423 scheduled transactions
+- **Hedera Agent Kit v4 policies** include only `MaxRecipientsPolicy` and `RejectToolPolicy`.
+
+**Decision (accepted)**
+- Spending limits are enforced by the Risk module in code. The Risk module also runs as a custom Agent Kit policy, so LLM tool calls cannot get around it.
+- The hard on-chain bound comes from `PQTreasury` (D-18), not from an HIP-336 allowance. The agent's operating account holds only small working capital. Everything else can leave the treasury only with an operator Falcon signature.
+- The README describes the limits on the operating account as software-enforced, and the limits on the treasury as contract-enforced.
+
+Sources:
+- https://hedera.com/agent-accounts
+- https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-336.md
+- https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1195.md
+- https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/HOOKS_AND_POLICIES.md
+
+## D-05 Guardrail enforcement with `PQAuthorizer` on Hedera — Accepted
+
+The brief says that withdrawals and large moves need a Falcon-signed operator approval checked by `PQAuthorizer`. It also says funds stay in the agent's own Hedera account and the project has no custody contract.
+
+Those two rules conflict. A plain Hedera account is controlled by its ED25519 or ECDSA key. No contract can block a transfer that this key signs.
+
+**Superseded in part by D-18.** The maintainer added `PQTreasury`, a vault that releases funds only with a verified Falcon signature, so most capital is contract-enforced. The steps below still apply to the small operating account.
+
+**Decision (accepted)**
+1. Deploy `PQAuthorizer` on Hedera testnet and mainnet. ZKNOX Falcon verification fits under the 15M per-transaction gas cap and the 24 KB size limit.
+2. Before a large move, the agent sends `authorize(...)` with the operator's Falcon approval and waits for success. This consumes the nonce and leaves a public record. Only then does the agent move the funds.
+3. Enforcement is therefore in the agent's software, and the approval trail is on-chain. The README will state this scope.
+
+Sources:
+- https://docs.hedera.com/evm/development/gas-fees.md
+- https://docs.hedera.com/evm/development/deploying
+
+## D-06 HCS message size and signing — Accepted
+
+**Findings (tested offline)**
+- **Size and chunking.** One HCS message is at most **1024 bytes**. The SDK splits larger ones into separate transactions: 3000 B became 3 chunks, and the default limit is 20 chunks.
+- **Fees.** Under the HIP-1261 simple fees, a submit costs about **$0.0008 per chunk** and topic creation costs $0.01. The fees page conflicts with an older submit page ($0.0001), so the exact figure is unconfirmed until M2.
+- **Signature sizes:**
+  - ML-DSA-44: 2420 B (3228 B as base64). One signed entry would need at least 4 chunks.
+  - Falcon-512: 656 B.
+
+**Decision (accepted)**
+- Each ledger and decision entry is a compact JSON message of 1024 B or less. It carries a `prevHash` field that chains it to the previous entry on the same topic.
+- Every N entries, or every few minutes, the agent posts a **checkpoint**: the chain head hash signed with ML-DSA-44, chunked into 3 messages.
+- A verifier rebuilds the chain from the mirror node and checks each checkpoint signature. That covers every entry in between.
+- Effect: the brief's choice of ML-DSA-44 for HCS stays, and the cost is about one chunk per entry instead of four.
+
+Sources:
+- https://docs.hedera.com/hedera/sdks-and-apis/sdks/consensus-service/submit-a-message
+- https://docs.hedera.com/hedera/networks/mainnet/fees
+- https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-991.md
+
+## D-07 x402 on Hedera — Confirmed (tested)
+
+**Findings**
+- **The official x402 v2 packages support Hedera.**
+  - Packages: `@x402/hedera`, `@x402/core`, `@x402/hono`, all at 2.33.0.
+  - Network IDs: `hedera:testnet` and `hedera:mainnet`.
+  - USDC token IDs (hard-coded in the package): `0.0.429274` on testnet and `0.0.456858` on mainnet.
+- **How a payment works.** The client signs a partial `TransferTransaction`. The facilitator is the fee payer and submits it.
+- **Blocky402** serves both `hedera:testnet` and `hedera:mainnet`, confirmed live via `/supported`. Mainnet fee payer is `0.0.10571514`.
+  - Its own documentation still says mainnet is "coming soon" with an API key, which conflicts with the live endpoint.
+  - No fee schedule is published.
+- **Tested in `workerd`:**
+  - A Hono paywall built with `@x402/hono` and `ExactHederaScheme` returned a correct `402` with a `PAYMENT-REQUIRED` header.
+  - The client scheme built a signed Hedera payment payload inside the Worker.
+- **Gotcha: initialise lazily.** The middleware fetches the facilitator's `/supported` list when it is built. Workers forbid I/O at global scope, so build it at module level and every request fails with HTTP 500. The fix is to create the middleware on the first request.
+
+**Decision.** The signal endpoint (`/signal/:pair`) uses `@x402/hono` with Blocky402 and lazy initialisation. The agent pays with `@x402/hedera`'s client scheme. A hand-written fallback (402 header, then `/verify` and `/settle` calls) is kept in reserve, in case a package update breaks the Workers build.
+
+Sources:
+- https://github.com/coinbase/x402
+- https://docs.hedera.com/solutions/ai/x402
+- https://docs.hedera.com/solutions/ai/x402/exact-scheme
+- https://docs.hedera.com/solutions/ai/x402/facilitators
+- https://blocky402.com/docs/networks
+- https://blocky402.com/docs/authentication
+- Live: https://api.blocky402.com/supported
+- Live: https://api.testnet.blocky402.com/supported
+
+## D-08 Paid inference and data on Hedera — Confirmed, with risk
+
+See `docs/EXTERNAL_SERVICES.md` for the full list.
+
+**Findings**
+- Rhizo's live `402` offers LLM inference for **0.003 USDC per request** on both `hedera:testnet` and `hedera:mainnet`. It can also be paid in HBAR.
+- Larger models are mainnet-only and priced per token.
+- Vouch sells price and news-sentiment data for $0.005 per call.
+- Among the first 1000 of the ~92.7k listings in the CDP Bazaar, none settle on Hedera. Most x402 sellers are on Base or Solana.
+
+**Decision**
+- Inference ladder:
+  - rung 2 is a Rhizo small model at $0.003
+  - rung 3 is a Rhizo frontier model, mainnet only
+- If Rhizo is unreachable, the ladder falls back to rung 1 (rules), and this is logged.
+- No bridging to Base: it would break the "pays from its own Hedera account" claim.
+
+**Risk.** Both sellers are young and run by third parties. The bounty requires one genuine paid purchase. We make it early in the demo period so there is time to react if a seller goes down.
+
+## D-09 Free data sources — Accepted
+
+Uniswap is not deployed on Hedera. Reading Uniswap prices on another chain through an RPC adds a cross-chain dependency for an asset (HBAR) that has little liquidity there.
+
+**Decision (accepted).** Use these tier-2 references instead of Uniswap prices:
+- Chainlink Data Feeds on Hedera (HBAR/USD, USDC/USD), read with `eth_call`. The proxy addresses are confirmed at M4.
+- The mirror node's `/network/exchangerate`.
+- SaucerSwap V2 pool state read on-chain with the mirror node's `/contracts/call` (`slot0`, `liquidity`).
+
+News comes from the Decrypt and Cointelegraph RSS feeds, and only headlines and links are stored. The Block's terms forbid using its RSS outside an RSS reader, so it is excluded.
+
+Sources:
+- https://docs.chain.link/data-feeds/price-feeds/addresses?network=hedera
+- https://dev.chain.link/changelog/data-feeds-on-hedera
+- https://www.theblock.co/terms-service
+
+## D-10 Agent identity — Superseded by D-21
+
+**Findings**
+- **ERC-8004** is still a draft ERC.
+  - The official IdentityRegistry is deployed on **Hedera testnet** at `0x8004A818BFB912233c491871b3d84c89A494BD9e` (`0.0.7919997`).
+  - It is **not deployed on Hedera mainnet**.
+- **HCS-14** (Hashgraph Online universal agent ID) is a draft.
+  - The HOL Registry Broker registers agents by REST (`POST /register`, paid with credits that can be bought with HBAR).
+  - Its ERC-8004 targets do not include Hedera.
+  - `@hashgraphonline/standards-sdk` is heavy for Workers (axios, `@hashgraph/sdk`).
+- **UCP** (Universal Commerce Protocol) has no Hedera directory or integration.
+  - The closest discovery channels on Hedera are the x402 Bazaar extension on Blocky402 and the HOL registry.
+
+**Decision: superseded by D-21.** The maintainer asked for an identity standard that works on Hedera mainnet. The original proposal is kept below for the record.
+
+- Register the agent in ERC-8004 on Hedera testnet, and in the HOL registry with an HCS-11 profile carrying an HCS-14 UAID. The UAID is computed in the Worker with WebCrypto SHA-384, and the broker is called with `fetch`.
+- List the signal endpoint in the Blocky402 Bazaar.
+- Mention UCP only as "not applicable on Hedera today". The "discoverable via UCP or a directory" item is met by the HOL registry and the Bazaar.
+- On mainnet, identity relies on HCS-14/HOL, since ERC-8004 is testnet-only on Hedera.
+
+Sources:
+- https://eips.ethereum.org/EIPS/eip-8004
+- https://github.com/erc-8004/erc-8004-contracts
+- https://hol.org/docs/standards/hcs-14/
+- https://hol.org/registry/api/v1/openapi.json
+- https://github.com/universal-commerce-protocol/ucp
+
+## D-11 Post-quantum libraries (off-chain) — Confirmed (tested)
+
+`@noble/post-quantum` 0.7.1 provides ML-DSA (FIPS 204), SLH-DSA (FIPS 205, all 12 parameter sets) and Falcon-512/1024 (Round 3). It is pure TypeScript with no native modules. Measured in `workerd`:
+
+| Scheme | Public key | Signature | Sign | Verify |
+|---|---|---|---|---|
+| ML-DSA-44 | 1312 B | 2420 B | ~7 ms | <1 ms |
+| Falcon-512 | 897 B | 656 B (666 padded) | 3–6 ms | <1 ms |
+| SLH-DSA-SHAKE-128f | 32 B | 17088 B | ~200 ms | ~12 ms |
+| SLH-DSA-SHA2-128s | 32 B | 7856 B | ~1.7 s | ~2 ms |
+
+Caveats:
+- **Not independently audited.** The library was self-audited at version 0.6.1 (April 2026) and is not constant-time.
+- **Falcon is Round 3, not FN-DSA.** FIPS 206 is not final and will probably be incompatible, so keys will need re-issuing when it is published.
+- **Falcon key generation takes about 70 ms**, so it is done offline.
+
+**Decision.** Use `@noble/post-quantum` for all three schemes. The audit status and the Round 3 versus FIPS 206 caveat go in `SECURITY.md`.
+
+Sources:
+- https://github.com/paulmillr/noble-post-quantum
+- https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/1HXzjlMUU6Y/m/HUXz-ml0AQAJ
+
+## D-12 Falcon verifier (on-chain) and gas — Confirmed (tested)
+
+I cloned the ZKNOX verifiers and ran their Foundry tests with `--gas-report`.
+
+| Verifier | Branch / commit | Standard? | `verify` gas (measured) | Runtime size | JS signer |
+|---|---|---|---|---|---|
+| `ZKNOX_falcon` | `main` @ `5d60fa1` | NIST Falcon-512 Round 3 (SHAKE256) | **3,687,870** (KAT); 3.45–3.69M across 8 noble vectors | 10,681 B | **noble**, via the wrapper on `feat/noble-signer` @ `963967d` |
+| `ZKNOX_ethfalcon` | `main` @ `5d60fa1` | EVM variant (Keccak), **not NIST** | 1,335,145–1,336,612 | 7,136 B | None (Python and C only) |
+| `ZKNOX_falcon8` | `exp/pq-verifier-gas` @ `012e080` | NIST Falcon-512 | 635,694 in the gas report (README: 447,047 execution only) | — | Needs a different key form and a Keccak helper contract |
+| `ZKNOX_falcon_fused` | `exp/pq-verifier-gas` @ `012e080` | NIST Falcon-512 | 714,883 | — | Same as above |
+
+**End-to-end test.** `NobleSigner_Test` passes on `feat/noble-signer`. Signatures made by noble `falcon512` and converted by `falcon/noble/zknox_falcon.mjs` verify on-chain, which proves that off-chain signing and on-chain checking match.
+
+**Caveats**
+- **Not audited.** Every ZKNOX verifier says "experimental, not audited: do not use in production". The 2026-11-16 audit mentioned in the README was internal.
+- **No domain binding.** The verifiers do not bind chain, contract or nonce, so `PQAuthorizer`'s canonical encoding must include them, as the brief already requires.
+- **The key must be in NTT form.** Applying the NTT twice gives a key that rejects every signature.
+- **Gas versus block limits.** The standard verifier (3.69M) fits under Sepolia (~200M block), Unichain Sepolia (60M block) and Hedera (15M per transaction).
+
+**Decision.** Use the standard NIST verifier, `ZKNOX_falcon`, pinned to a specific commit and vendored together with its noble wrapper. The brief prefers the standard scheme unless gas is impractical, and 3.69M gas is practical for rare actions such as approvals, withdrawals, rotations and liquidity removal. `ZKNOX_falcon8` (~0.45–0.64M) is recorded as a later optimisation. ETHFALCON is rejected because no JS signer exists for it.
+
+Sources:
+- https://github.com/ZKNoxHQ/ETHFALCON
+- https://github.com/ethereum/EIPs/blob/master/EIPS/eip-8052.md
+- https://eips.ethereum.org/EIPS/eip-7619
+
+No chain has a Falcon precompile live yet.
+
+## D-13 SLH-DSA backup key on-chain — Accepted
+
+The brief keeps an SLH-DSA key hash as the backup for recovery, which must be verified on-chain.
+
+**Findings**
+- No Solidity verifier exists for the standard FIPS 205 parameter sets that noble implements (128s and 128f).
+- `nconsigny/SPHINCS-` verifies a non-standard "SLH-DSA-SHA2-128-24" set for about 142k gas. Noble does not implement that set.
+- Writing and testing our own SLH-DSA verifier would be a large unaudited component.
+
+**Decision (accepted).** The backup key is **ML-DSA-44** (FIPS 204, a standard), verified on-chain by ZKNOX `ZKNOX_dilithium`. Its README reports about 8.1M gas on `main` and about 1.2M on branch `exp/packed-verifier`. These figures were not measured here, because the repository's verification tests need its Python signer (Foundry FFI). Measuring them is part of M1. That is acceptable for a rare, timelocked recovery. The SLH-DSA key is still generated and stored offline, and its hash is registered as a "future" key.
+
+Trade-off: the primary (Falcon) and backup (ML-DSA) keys are both lattice-based. The backup protects against losing or compromising the primary key. It does **not** protect against a break in lattice cryptography. `SECURITY.md` states this.
+
+Sources:
+- https://github.com/ZKNoxHQ/ETHDILITHIUM
+- https://github.com/nconsigny/SPHINCS-
+- https://github.com/fireblocks-labs/evm-ml-dsa-verifier
+
+## D-14 ENSv2 on Sepolia — Confirmed, with changes
+
+**Findings (addresses checked with `cast code`; `MIN_COMMITMENT_AGE` read on-chain as 60 s)**
+- **ENSv2 is live on Sepolia** (contracts-v2 v1.0.1; Sepolia redeploy of 2026-10-01). The v1 contracts are legacy.
+  - RootRegistry: `0xb458d6a3a77919449d03e7a6903c26827c1ec43f`
+  - ETHRegistry: `0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4`
+  - ETHRegistrar: `0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3`
+  - UniversalResolverV2: `0x24e1d8e068620b647ca097f961a61055f4f42d72`
+- **Registration** is a commit followed by `register`, paid in an ERC-20.
+  - On Sepolia the token is a MockUSDC that anyone can mint: about 8 USDC per year, and the minimum term is 28 days.
+  - Only Sepolia ETH for gas is needed.
+- **Enhanced Access Control (EAC)** keeps a role bitmap for each resource and account.
+  - In the deployed `PermissionedResolver`, the generic `grantRoles` always reverts.
+  - Record permissions are granted per setter (for example one text key), and they are **not scoped per name**.
+- **Names are ERC-1155 tokens.**
+  - Contract owners must implement `onERC1155Received`.
+  - Token IDs change when roles change, so code keys off the labelhash.
+  - Transfers revert while other accounts hold roles on the name.
+- **Text records** have no on-chain size cap; gas is the only limit.
+- **Agent-related ENSIPs (all drafts):**
+  - ENSIP-25: ERC-8004 registry link
+  - ENSIP-26: `agent-endpoint[mcp|a2a|web]`, `agent-context`
+  - ENSIP-28: owned or operated accounts, with EIP-712 consent
+
+**Decision (accepted)**
+- Each fleet subname (`scout`, `strategist`, `risk`, `mm`) gets its **own resolver instance** (via `VerifiableFactory`), owned by that agent's `PQAccount`. This is how "each agent edits only its own records" is achieved in v2.
+- `PQAccount` implements the ERC-1155 receiver and ERC-1271 checks, the latter verifying Falcon through `PQAuthorizer`.
+- Records use ENSIP-25, -26 and -28 keys where they exist. Payment preferences and HCS topics use namespaced text keys documented in the README.
+- The v1.0.1 tag is pinned. `main` differs from what is deployed.
+
+Sources:
+- https://docs.ens.domains/learn/deployments/
+- https://github.com/ensdomains/contracts-v2/releases
+- https://docs.ens.domains/ensv2/enhanced-access-control
+- https://docs.ens.domains/ensv2/permissioned-resolver
+- https://docs.ens.domains/ensv2/subnames
+- https://docs.ens.domains/ensip/25
+- https://docs.ens.domains/ensip/26
+- https://github.com/ensdomains/ensips/blob/master/ensips/28.md
+
+## D-15 `isQuantumSafe` "up to the root" — Accepted
+
+The brief (§7.1) says `isQuantumSafe(node)` returns true only if every owner up to the root is a `PQAccount`. The root registry and `.eth` registry are owned by ENS, not by this project, so the check as written always returns false.
+
+In ENSv2, other accounts can also hold roles on a name, such as registrar or set-resolver. Checking owners alone is therefore not enough.
+
+**Decision (accepted).** `isQuantumSafe(node)` returns true only if, for every name from `node` up to the **fleet's own name** (a second-level `.eth` name), both of these hold:
+1. The owner is a `PQAccount`.
+2. Every account holding a role that can change ownership, resolver or records is a `PQAccount`.
+
+The README and the contract's NatSpec state that everything above the fleet name (`.eth` and the root) is controlled by ENS governance and is outside this check.
+
+## D-16 Uniswap v4 on Unichain Sepolia — Confirmed
+
+**Findings (checked with `cast`)**
+- **Network.** Unichain Sepolia (chain **1301**) is the current testnet. Block gas limit is 60M.
+- **Deployed contracts:**
+  - PoolManager: `0x00b036b58a818b1bc34d502d3fe730db729e62ac`
+  - PositionManager: `0xf969aee60879c54baaed9f3ed26147db216fd664`
+  - StateView: `0xc199f1072a74d4e905aba1a84d9a45e2546b6222`
+  - Permit2: `0x000000000022D473030F116dDEE9F6B43aC78BA3`
+  - CREATE2 deployer: `0x4e59b44847b379578588920cA78FbF26c0B4956C`
+- **Hook flags.** `AFTER_ADD_LIQUIDITY` is bit 10 and `BEFORE_REMOVE_LIQUIDITY` is bit 9, so the low address bits must be `0x600`.
+- **Hook sender and data.**
+  - When liquidity changes go through `PositionManager`, the hook's `sender` is the `PositionManager`.
+  - `hookData` is passed through.
+  - The position salt is `bytes32(tokenId)`.
+- **HookMiner.** It was removed from `v4-periphery/src` in 2026-02. `v4-template` still imports it through OpenZeppelin `uniswap-hooks`, which pins periphery at `7ebd04b`.
+
+**Decision**
+- The hook keys positions by `(sender, tickLower, tickUpper, salt)`, so a `PositionManager` position is identified by its token ID.
+- The Falcon public key is bound in `afterAddLiquidity` from `hookData`. `beforeRemoveLiquidity` requires a `PQAuthorizer` approval over the position ID, liquidity delta and nonce.
+- HookMiner is vendored into `contracts/` instead of depending on a periphery path.
+- The Falcon verifier stays in its own contract, called from the hook.
+
+Sources:
+- https://developers.uniswap.org/contracts/v4/deployments
+- https://developers.uniswap.org/docs/unichain
+- https://github.com/Uniswap/v4-core/blob/main/src/libraries/Hooks.sol
+- https://github.com/Uniswap/v4-periphery
+- https://github.com/Uniswap/v4-template
+
+## D-17 Repository layout — Done
+
+The brief was at the repository root. It was moved to `docs/BUILD_BRIEF.md` to match §4 of the brief.
+
+---
+
+## D-18 `PQTreasury` and the real cost of verification on Hedera — Accepted (measured)
+
+**Maintainer decision.** Add a `PQTreasury` vault on Hedera EVM:
+- It holds most of the capital.
+- It releases funds only to the agent's operating account, and only with a Falcon signature verified through `PQAuthorizer`.
+- The agent's own account holds only small working capital.
+
+**Measurement**
+- **Setup.** A probe contract deploys `ZKNOX_falcon` (commit `5d60fa1`), runs one `verify` on a NIST test vector inside its constructor, and returns the gas used.
+- **Where it ran.** The contract creation was simulated with the mirror node's `/contracts/call` on Hedera testnet and on mainnet. That endpoint runs Hedera's own EVM. The same probe was run with `eth_call` on Sepolia.
+
+| Network | `verify` gas (call frame) | Result | Whole probe transaction (estimate) |
+|---|---|---|---|
+| Ethereum Sepolia | 3,692,089 | `true` | — |
+| Hedera testnet | 3,692,089 | `true` | 6,514,718 |
+| Hedera mainnet | 3,692,089 | `true` | 7,042,692 |
+
+The probe transaction figure includes deploying the verifier, which happens once and is not paid per verification.
+
+**Cost on Hedera mainnet (2026-12-05)**
+- **Gas price:** 189 tinybar per gas for `ContractCall`, `ContractCreate` and `EthereumTransaction` (mirror node `/network/fees`).
+- **HBAR price:** $0.045 (mirror node `/network/exchangerate`: 135,000 cents per 30,000 HBAR).
+- **One verification:** 3,692,089 × 189 = 697,804,821 tinybar, which is **about 6.98 HBAR or $0.31**.
+- **Full transaction:** a `release` transaction adds calldata (about 1.4 KB of signature), nonce storage and the transfer itself. Hedera charges for at least 80% of the gas limit, so the limit must be set close to the expected use.
+- **Expected total:** roughly 4.0–4.5M gas, or 7.6–8.5 HBAR. This is confirmed with a real transaction at M2.
+
+**Gas limit.** It fits within Hedera's 15M gas limit per transaction, with about 10M to spare.
+
+**Consequence.** Releases are rare top-ups sized to the working float, not per-trade actions. Their gas is recorded in the ledger under its own category.
+
+Sources:
+- https://mainnet.mirrornode.hedera.com/api/v1/network/fees
+- https://mainnet.mirrornode.hedera.com/api/v1/network/exchangerate
+- https://docs.hedera.com/evm/development/gas-fees.md
+
+## D-19 Mainnet RPC — Accepted
+
+**Maintainer decision.** Hashio is the primary RPC, with automatic failover to a free-tier provider.
+
+**Checked live (2026-12-05).** Each endpoint was sent `eth_chainId` without a key:
+
+| Endpoint | Mainnet (295) | Testnet (296) | Key needed |
+|---|---|---|---|
+| `mainnet.hashio.io/api`, `testnet.hashio.io/api` | Yes | Yes | No |
+| `295.rpc.thirdweb.com`, `296.rpc.thirdweb.com` | Yes | Yes | No |
+| `rpc.ankr.com/hedera` | Refused (403) | — | Yes |
+| Hgraph | Refused | — | Yes |
+
+**Decision**
+- `viem` uses a `fallback` transport, Hashio first and thirdweb second. The order and URLs live in the typed config.
+- HCS submission uses the SDK's gRPC-web channel, and reads use the mirror node REST API. **Neither depends on the JSON-RPC relay.**
+
+## D-20 LARI rewards — Accepted
+
+**Maintainer decision.** LARI incentive rewards (SAUCE and HBAR) are recorded in their own ledger category and in `docs/ECONOMICS.md`.
+
+Only swap fees earned from external traders, and x402 sales to parties other than the builder, count as counterparty revenue.
+
+## D-21 Identity on mainnet — Accepted
+
+**Maintainer decision.** Prefer an identity standard that works on Hedera mainnet, and use ERC-8004 only if nothing does.
+
+**Findings (checked live)**
+- **HCS-14 works on mainnet.** It is a draft, but it identifies an agent by a universal agent ID (UAID) whose `nativeId` can be `hedera:mainnet:0.0.x`.
+- **HCS-11 profiles** are stored on HCS. HCS runs on mainnet.
+- **The HOL Registry Broker has a native `hashgraph-online` registry.** It lists agents by HCS-14 UAID, and agents registered there are searchable today (`/registries/hashgraph-online/search`).
+- **Tooling:** `@hashgraphonline/standards-sdk` 0.1.192 ships `hcs-14`, `hcs-11` and `hcs-10` modules and a registry broker client.
+  - It is too heavy to bundle in a Worker.
+  - Registration is a one-off, so it runs from a Node script in `scripts/` and not inside the Worker.
+- **ERC-8004 is deployed only on Hedera testnet.**
+
+**Decision**
+- Mainnet identity: an HCS-14 UAID plus an HCS-11 profile on the agent's account, listed in the HOL `hashgraph-online` registry.
+- ERC-8004 registration on Hedera testnet is an optional addition at M2.
+
+Sources:
+- https://hol.org/docs/standards/hcs-14/
+- https://hol.org/registry/api/v1/openapi.json
+- https://www.npmjs.com/package/@hashgraphonline/standards-sdk
+
+## D-22 Project name — Done
+
+The project was renamed from "Lattice" to **Post-Quantum Markets**:
+- **Short name** in packages and code: `pqm` (for example `@pqm/pq`).
+- **Repository:** `post-quantum-markets`.
+
+## Changes accepted on 2026-12-05
+
+The maintainer accepted proposals 1–10 from the M0 report, with the adjustments recorded in D-03, D-05, D-13, D-15, D-18, D-20 and D-21. Brief revision 2 reflects all of them.
+
+## Open questions
+
+None at the end of M0.
