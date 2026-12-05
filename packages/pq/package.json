@@ -1,0 +1,21 @@
+{
+  "name": "@pqm/pq",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Post-quantum signing, verification and canonical encoding for Post-Quantum Markets",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "vectors": "tsx scripts/generate-vectors.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "viem": "2.58.10"
+  }
+}
