@@ -21,6 +21,11 @@ secrets/
 *-key.json
 *_key.json
 keystore*/
+# Operator key files saved by the offline signing page, including browser duplicates such as "x.key (1).json"
+*.key.json
+*.key (*).json
+*.key*.json
+pqm-*key*
 id_rsa*
 id_ed25519*
 

@@ -61,5 +61,11 @@ jobs:
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           tar xzf gitleaks.tgz gitleaks
           rm gitleaks.tgz
+      - name: No operator key files
+        # Encrypted key files carry no recognisable secret pattern, so gitleaks would miss them.
+        run: |
+          if git log --all -p -- '*.json' | grep -q '"format": "pqm.keyfile.v1"'; then
+            echo "An operator key file is in the repository history" && exit 1
+          fi
       - name: Scan full history
         run: ./gitleaks git . --redact --no-banner -v

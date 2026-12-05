@@ -25,6 +25,15 @@ Each key has one holder and one job. No key that can move treasury funds is ever
 | Agent signing keys      | Falcon-512 and ML-DSA-44 | The agent Worker | Cloudflare Worker secrets                                             | Sign the agent's own records and ENS actions. They are separate `PQAuthorizer` subjects and cannot authorize anything on `PQTreasury`                  |
 | Testnet deployer        | ECDSA                    | Maintainers      | A git-ignored file on the build machine                               | Deploy contracts on test networks only. It is never used on a mainnet and never holds real value                                                       |
 
+**Storing the operator's key files**
+
+The signing page saves each key as a passphrase-encrypted file (scrypt and AES-256-GCM). The encryption protects a file that leaks, but a leaked file can still be attacked offline by guessing the passphrase, so:
+
+- Keep key files **outside any git repository** and outside folders synced to a cloud service. The repository's `.gitignore` and CI also refuse key files, as a second line of defence.
+- Keep the **primary** and **backup** key files in different places, for example the primary on the computer you sign with and the backup on a USB drive kept elsewhere. One lost or stolen device must not expose both.
+- Use a different, long passphrase for each file, and store the passphrases apart from the files.
+- Keep the **SLH-DSA** key file with the backup key.
+
 **How a top-up works**
 
 1. The agent notices its working float is low. It prepares a release request: chain, treasury, asset, amount, operating account and the operator's current nonce. It sends the request to the operator.
