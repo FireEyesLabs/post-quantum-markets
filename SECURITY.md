@@ -31,7 +31,7 @@ The signing page saves each key as a passphrase-encrypted file (scrypt and AES-2
 
 - Keep key files **outside any git repository** and outside folders synced to a cloud service. The repository's `.gitignore` and CI also refuse key files, as a second line of defence.
 - Keep the **primary** and **backup** key files in different places, for example the primary on the computer you sign with and the backup on a USB drive kept elsewhere. One lost or stolen device must not expose both.
-- Use a different, long passphrase for each file, and store the passphrases apart from the files.
+- The page encrypts all three files with the passphrase chosen when the keys are created. Use a long one, store it apart from the files, and do not lose it: it cannot be recovered.
 - Keep the **SLH-DSA** key file with the backup key.
 
 **How a top-up works**
