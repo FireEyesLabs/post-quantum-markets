@@ -36,11 +36,11 @@ contract PQTreasuryCapsTest is VectorFixture {
         uint96[16] memory amounts,
         uint32[16] memory gaps
     ) public {
-        uint256 periodStart = block.timestamp / 1 days;
+        uint256 periodStart = vm.getBlockTimestamp() / 1 days;
         uint256 spent;
         for (uint256 i = 0; i < amounts.length; i++) {
-            vm.warp(block.timestamp + bound(gaps[i], 0, 2 days));
-            uint256 period = block.timestamp / 1 days;
+            vm.warp(vm.getBlockTimestamp() + bound(gaps[i], 0, 2 days));
+            uint256 period = vm.getBlockTimestamp() / 1 days;
             if (period != periodStart) (periodStart, spent) = (period, 0);
 
             uint256 value = bound(amounts[i], 0, 2 * uint256(CAP));

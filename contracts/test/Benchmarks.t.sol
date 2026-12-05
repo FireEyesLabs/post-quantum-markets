@@ -53,7 +53,7 @@ contract Benchmarks is VectorFixture {
         authorizer.initiateRecovery(
             subjectId, newKeyHash, newBackup, backup, step("reinitiateRecovery").signature
         );
-        vm.warp(block.timestamp + RECOVERY_DELAY);
+        vm.warp(vm.getBlockTimestamp() + RECOVERY_DELAY);
         authorizer.finalizeRecovery(subjectId, falconKey(2));
         vm.snapshotGasLastCall("PQAuthorizer.finalizeRecovery");
 

@@ -222,14 +222,14 @@ contract PQTreasuryTest is VectorFixture {
         Step memory s = step("raisePayoutCap");
         vm.expectEmit(treasuryAddr);
         emit PQTreasury.PayoutCapIncreaseScheduled(
-            address(0), raised, block.timestamp + CHANGE_DELAY, s.nonce
+            address(0), raised, vm.getBlockTimestamp() + CHANGE_DELAY, s.nonce
         );
         treasury.setPayoutCap(address(0), uint128(raised), s.nonce, s.signature);
 
         assertEq(treasury.payoutCap(address(0)), NATIVE_CAP, "old cap until the delay passes");
-        vm.warp(block.timestamp + CHANGE_DELAY - 1);
+        vm.warp(vm.getBlockTimestamp() + CHANGE_DELAY - 1);
         assertEq(treasury.payoutCap(address(0)), NATIVE_CAP);
-        vm.warp(block.timestamp + 1);
+        vm.warp(vm.getBlockTimestamp() + 1);
         assertEq(treasury.payoutCap(address(0)), raised);
         assertEq(treasury.availableToRelease(address(0)), raised);
     }
@@ -248,7 +248,7 @@ contract PQTreasuryTest is VectorFixture {
         treasury.setPayoutCap(address(0), uint128(lowered), down.nonce, down.signature);
 
         assertEq(treasury.payoutCap(address(0)), lowered);
-        vm.warp(block.timestamp + CHANGE_DELAY);
+        vm.warp(vm.getBlockTimestamp() + CHANGE_DELAY);
         assertEq(treasury.payoutCap(address(0)), lowered, "pending increase was cancelled");
         PQTreasury.PayoutLimit memory limit = treasury.getPayoutLimit(address(0));
         assertEq(limit.pendingCap, 0);
@@ -294,7 +294,7 @@ contract PQTreasuryTest is VectorFixture {
         authorizer.initiateRecovery(
             subjectId, newKeyHash, newBackup, pointer, step("reinitiateRecovery").signature
         );
-        vm.warp(block.timestamp + RECOVERY_DELAY);
+        vm.warp(vm.getBlockTimestamp() + RECOVERY_DELAY);
         authorizer.finalizeRecovery(subjectId, falconKey(2));
         _release("releaseAfterRecovery", address(0));
     }
@@ -304,7 +304,7 @@ contract PQTreasuryTest is VectorFixture {
     function _scheduleNewAccount() internal returns (uint256 effectiveAt) {
         _advanceToRecoveredKey();
         Step memory s = step("setOperatingAccount");
-        effectiveAt = block.timestamp + CHANGE_DELAY;
+        effectiveAt = vm.getBlockTimestamp() + CHANGE_DELAY;
         vm.expectEmit(treasuryAddr);
         emit PQTreasury.OperatingAccountChangeScheduled(newOperatingAccount, effectiveAt, s.nonce);
         treasury.setOperatingAccount(newOperatingAccount, s.nonce, s.signature);
@@ -379,7 +379,7 @@ contract PQTreasuryTest is VectorFixture {
     function test_RevertWhen_ReleaseDuringRecovery() public {
         _startRecovery();
         assertTrue(treasury.payoutsPaused());
-        uint256 executableAt = block.timestamp + RECOVERY_DELAY;
+        uint256 executableAt = vm.getBlockTimestamp() + RECOVERY_DELAY;
         Step memory s = step("releaseDuringRecovery"); // valid signature from the current key
         uint256 value = amount("releaseNative");
         vm.expectRevert(
@@ -419,7 +419,7 @@ contract PQTreasuryTest is VectorFixture {
             step("reinitiateRecovery").signature
         );
         assertTrue(treasury.payoutsPaused());
-        vm.warp(block.timestamp + RECOVERY_DELAY);
+        vm.warp(vm.getBlockTimestamp() + RECOVERY_DELAY);
         authorizer.finalizeRecovery(subjectId, falconKey(2));
         assertFalse(treasury.payoutsPaused());
         _release("releaseAfterRecovery", address(0));

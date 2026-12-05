@@ -42,7 +42,7 @@ jobs:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1.9.2
       - run: forge fmt --check src test script
-      - run: forge lint src
+      - run: forge lint
       - run: forge build --sizes
       - run: forge test -vv
 

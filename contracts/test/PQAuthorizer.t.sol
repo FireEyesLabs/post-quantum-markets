@@ -297,7 +297,7 @@ contract PQAuthorizerTest is VectorFixture {
         // Backup key starts a recovery.
         _initiate("initiateRecovery", pointer);
         PQAuthorizer.PendingRecovery memory p = authorizer.getPendingRecovery(subjectId);
-        assertEq(p.executableAt, block.timestamp + RECOVERY_DELAY);
+        assertEq(p.executableAt, vm.getBlockTimestamp() + RECOVERY_DELAY);
         assertEq(authorizer.getSubject(subjectId).recoveryNonce, 1);
 
         // The primary key cancels it.
@@ -312,7 +312,7 @@ contract PQAuthorizerTest is VectorFixture {
 
         // The timelock is enforced.
         bytes memory newKey = falconKey(2);
-        uint256 executableAt = block.timestamp + RECOVERY_DELAY;
+        uint256 executableAt = vm.getBlockTimestamp() + RECOVERY_DELAY;
         vm.expectRevert(
             abi.encodeWithSelector(PQAuthorizer.RecoveryNotReady.selector, executableAt)
         );
@@ -362,7 +362,7 @@ contract PQAuthorizerTest is VectorFixture {
     function test_RevertWhen_FinalizeWithWrongKey() public {
         address pointer = _advanceToRecovery();
         _initiate("initiateRecovery", pointer);
-        vm.warp(block.timestamp + RECOVERY_DELAY);
+        vm.warp(vm.getBlockTimestamp() + RECOVERY_DELAY);
         bytes memory wrong = falconKey(1);
         vm.expectRevert(
             abi.encodeWithSelector(
