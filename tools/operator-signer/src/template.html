@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src '%SCRIPT_HASH%'; style-src '%STYLE_HASH%'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Post-Quantum Markets: operator signing tool</title>
+    <style>%STYLE%</style>
+  </head>
+  <body>
+    <header>
+      <h1>Operator signing tool</h1>
+      <p class="banner">
+        This page works offline. Its security policy blocks every network connection, so your keys
+        and passphrase never leave this computer.
+      </p>
+      <nav>
+        <button data-tab="sign" class="active">Sign a request</button>
+        <button data-tab="register">Register keys</button>
+        <button data-tab="create">Create keys</button>
+      </nav>
+    </header>
+
+    <section id="sign">
+      <h2>Sign a request</h2>
+      <ol>
+        <li>
+          <label
+            >Request file (downloaded from the operator inbox)
+            <input type="file" id="sign-request" accept=".json"
+          /></label>
+        </li>
+        <li id="sign-review" class="review" hidden></li>
+        <li>
+          <label>Your key file <input type="file" id="sign-key" accept=".json" /></label>
+          <div id="sign-key-info" class="muted"></div>
+        </li>
+        <li>
+          <label>Passphrase <input type="password" id="sign-pass" autocomplete="off" /></label>
+        </li>
+      </ol>
+      <button id="sign-go" class="primary" disabled>Sign and save the signature file</button>
+      <div id="sign-status" class="status" role="status"></div>
+    </section>
+
+    <section id="register" hidden>
+      <h2>Register your keys</h2>
+      <p class="muted">
+        Do this once per network, after creating your keys. It signs a proof that you hold the
+        primary key, and saves a registration file with your public keys for the agent.
+      </p>
+      <ol>
+        <li>
+          <label
+            >Network
+            <select id="reg-network"></select
+          ></label>
+        </li>
+        <li>
+          <label
+            >Primary key file (Falcon-512) <input type="file" id="reg-primary" accept=".json"
+          /></label>
+        </li>
+        <li>
+          <label
+            >Backup key file (ML-DSA-44) <input type="file" id="reg-backup" accept=".json"
+          /></label>
+          <div class="muted">Only its public key is used. It is not decrypted.</div>
+        </li>
+        <li>
+          <label
+            >Passphrase of the primary key <input type="password" id="reg-pass" autocomplete="off"
+          /></label>
+        </li>
+      </ol>
+      <button id="reg-go" class="primary">Sign and save the registration file</button>
+      <div id="reg-status" class="status" role="status"></div>
+    </section>
+
+    <section id="create" hidden>
+      <h2>Create your keys</h2>
+      <p class="muted">
+        Creates three keys and saves each one as a file encrypted with your passphrase. Keep the
+        backup key file in a different place from the primary key file, for example on a USB stick.
+        Nobody can recover a lost passphrase.
+      </p>
+      <ol>
+        <li>
+          <label
+            >Passphrase (at least 12 characters)
+            <input type="password" id="create-pass" autocomplete="new-password"
+          /></label>
+        </li>
+        <li>
+          <label
+            >Repeat the passphrase
+            <input type="password" id="create-pass2" autocomplete="new-password"
+          /></label>
+        </li>
+      </ol>
+      <button id="create-go" class="primary">Create keys and save the three files</button>
+      <div id="create-status" class="status" role="status"></div>
+    </section>
+
+    <script>%SCRIPT%</script>
+  </body>
+</html>

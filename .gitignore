@@ -27,6 +27,8 @@ id_ed25519*
 # Dependencies and build output
 node_modules/
 dist/
+# The offline signing page is a release artifact: committed so operators can open it and CI can check it.
+!tools/operator-signer/dist/
 build/
 .wrangler/
 coverage/
