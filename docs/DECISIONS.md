@@ -823,6 +823,10 @@ Sources:
 
 The maintainer accepted proposals 1–10 from the M0 report, with the adjustments recorded in D-03, D-05, D-13, D-15, D-18, D-20 and D-21. Brief revision 2 reflects all of them.
 
+## Backlog
+
+- **Backup-key freeze on `PQTreasury` (revisit after M7).** Give the ML-DSA-44 backup key a freeze on `PQTreasury` that only the backup key can lift. Today the primary key can cancel a recovery, which also lifts the recovery pause (D-32). A stolen primary key can therefore keep stopping a recovery. With a freeze held by the backup key, it could not. Added on 2026-12-05 at the maintainer's request.
+
 ## Open questions
 
-- **D-24:** further upstream details (withheld pending upstream fix).
+None.
