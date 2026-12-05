@@ -43,10 +43,12 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-25 | TypeScript version                                       | Done                    | TypeScript is pinned to 6.0.3, because `typescript-eslint` 8.74 supports only TypeScript < 6.1                                                                                         |
 | D-26 | Gas benchmarks (M1)                                      | Done (measured)         | Every authorized operation costs 3.5–4.1M gas. ML-DSA recovery costs 8.3M. All fit Hedera's 15M limit                                                                                  |
 | D-27 | Testnet deployment cost (Sepolia, Unichain Sepolia)      | Done (dry-run)          | Deploying both verifiers and `PQAuthorizer` takes 66.3M gas on Sepolia (Glamsterdam state gas) and 9.3M on Unichain Sepolia                                                            |
-| D-28 | Testnet deployer and funding                             | Done                    | A testnet-only deployer. Total need: 0.06 Sepolia ETH, of which 0.01 is bridged to Unichain Sepolia                                                                                    |
+| D-28 | Testnet deployer and funding                             | Done                    | A testnet-only deployer, funded with 0.05 Sepolia ETH. 0.01 was bridged to Unichain Sepolia                                                                                            |
 | D-29 | Unichain Sepolia bridge                                  | Confirmed               | `L1StandardBridgeProxy` `0xea58…4Ce2`, matching Unichain's docs, the Superchain Registry and on-chain checks                                                                           |
 | D-30 | `PQTreasury` payout cap                                  | Done                    | A per-asset cap per period, enforced on-chain even with a valid signature. Increases are delayed, decreases are immediate                                                              |
-| D-31 | Operator key custody and signing tool                    | Open                    | The treasury key stays offline with the operator. Proposed tool: a single offline HTML page                                                                                            |
+| D-31 | Operator key custody and signing tool                    | Accepted                | The treasury key stays offline with the operator. Proposed tool: a single offline HTML page                                                                                            |
+| D-32 | Operating-account timelock and recovery pause            | Done                    | Operating-account changes wait `CHANGE_DELAY`. A pending recovery pauses all payouts until it is finalized or cancelled                                                                |
+| D-33 | Testnet deployments (M1)                                 | Done                    | Verifiers and `PQAuthorizer` are live on Sepolia and Unichain Sepolia, with exact Sourcify matches. See `docs/DEPLOYMENTS.md`                                                          |
 
 ---
 
@@ -628,7 +630,10 @@ The project was renamed from "Lattice" to **Post-Quantum Markets**:
 - **Further analysis.** Details withheld pending upstream fix.
 - **Related upstream position.** Issue #39 on `ZKNoxHQ/ETHDILITHIUM` established that the verifier trusts whoever registers an expanded key. This project relies only on keys expanded by `@pqm/pq`, which shared vectors and on-chain tests cover.
 
-**Upstream.** Upstream `main` (`f9f4fe1`) still has the bug. A public issue is drafted and waits for the maintainer's approval before posting. Further details are withheld pending upstream fix.
+**Upstream.**
+
+- **Public issue.** Posted on 2026-12-05 with the maintainer's approval: https://github.com/ZKNoxHQ/ETHDILITHIUM/issues/41. It describes the fail-closed bug and the complete fix, and offers a fix PR.
+- **Further details.** Withheld pending upstream fix.
 
 ## D-25 TypeScript version — Done
 
@@ -640,22 +645,22 @@ Measured with `forge test --match-contract Benchmarks --isolate`, so each call i
 
 | Operation                                     |       Gas | Hedera mainnet (HBAR) |  USD |
 | --------------------------------------------- | --------: | --------------------: | ---: |
-| `ZKNOX_falcon.verify` (ERC-7913)              | 3,683,771 |                  6.96 | 0.31 |
+| `ZKNOX_falcon.verify` (ERC-7913)              | 3,685,976 |                  6.97 | 0.31 |
 | `ZKNOX_falcon.setKey`                         |   293,881 |                  0.56 | 0.02 |
 | `ZKNOX_dilithium.setKey` (expanded ML-DSA-44) | 4,837,783 |                  9.14 | 0.41 |
-| `PQAuthorizer.register`                       | 4,046,089 |                  7.65 | 0.34 |
-| `PQAuthorizer.rotateKey`                      | 4,006,718 |                  7.57 | 0.34 |
-| `PQAuthorizer.initiateRecovery` (ML-DSA-44)   | 8,306,472 |                 15.70 | 0.71 |
-| `PQAuthorizer.cancelRecovery`                 | 3,732,554 |                  7.05 | 0.32 |
+| `PQAuthorizer.register`                       | 4,048,498 |                  7.65 | 0.34 |
+| `PQAuthorizer.rotateKey`                      | 4,006,773 |                  7.57 | 0.34 |
+| `PQAuthorizer.initiateRecovery` (ML-DSA-44)   | 8,334,147 |                 15.75 | 0.71 |
+| `PQAuthorizer.cancelRecovery`                 | 3,734,269 |                  7.06 | 0.32 |
 | `PQAuthorizer.finalizeRecovery`               |   312,392 |                  0.59 | 0.03 |
-| `PQTreasury.release` (native)                 | 3,804,026 |                  7.19 | 0.32 |
-| `PQTreasury.release` (token)                  | 3,801,065 |                  7.18 | 0.32 |
-| `PQTreasury.setOperatingAccount`              | 3,509,768 |                  6.63 | 0.30 |
-| `PQTreasury.associateToken`                   | 3,764,717 |                  7.12 | 0.32 |
-| `PQTreasury.setPayoutCap` (schedule increase) | 3,749,624 |                  7.09 | 0.32 |
-| `PQTreasury.setPayoutCap` (lower)             | 3,516,186 |                  6.65 | 0.30 |
+| `PQTreasury.release` (native)                 | 3,576,200 |                  6.76 | 0.30 |
+| `PQTreasury.release` (token)                  | 3,577,375 |                  6.76 | 0.30 |
+| `PQTreasury.setOperatingAccount` (schedule)   | 3,762,068 |                  7.11 | 0.32 |
+| `PQTreasury.associateToken`                   | 3,531,437 |                  6.67 | 0.30 |
+| `PQTreasury.setPayoutCap` (schedule increase) | 3,749,688 |                  7.09 | 0.32 |
+| `PQTreasury.setPayoutCap` (lower)             | 3,749,160 |                  7.09 | 0.32 |
 
-**Result.** Every operation fits Hedera's 15M gas limit per transaction. Falcon verification cost varies by up to about 0.25M gas from one signature to another. A release costs about 7.2 HBAR of execution, including about 27,000 gas for the payout cap (D-30), which is within the 7.6–8.5 HBAR estimated for a full transaction in D-18. M2 confirms the figure with a real transaction.
+**Result.** Every operation fits Hedera's 15M gas limit per transaction. Falcon verification cost varies by up to about 0.25M gas from one signature to another. A release costs about 6.8–7.2 HBAR of execution, including about 27,000 gas for the payout cap (D-30) and the recovery-pause check (D-32), which is within the 7.6–8.5 HBAR estimated for a full transaction in D-18. M2 confirms the figure with a real transaction.
 
 The token release in the benchmark uses a test mock in place of an HTS token. On Hedera, the HTS system contract's own cost is added.
 
@@ -704,7 +709,15 @@ The token release in the benchmark uses a test mock in place of an HTS token. On
 
 - **Sepolia:** 470M × 0.1 gwei ≈ 0.047 ETH, so **0.05 ETH**.
 - **Unichain Sepolia:** 150M × 0.01 gwei ≈ 0.0015 ETH, plus L1 data fees that are tiny on Sepolia, so **0.01 ETH** (several times the need).
-- **Funding route.** The maintainer sends **0.06 Sepolia ETH** in total. The deployer bridges 0.01 ETH to Unichain Sepolia itself (D-29), for about 0.0001 ETH of gas.
+- **Funding route.** The proposal was 0.06 Sepolia ETH in total. The deployer bridges 0.01 ETH to Unichain Sepolia itself (D-29).
+
+**Maintainer decision.** Use the 0.05 Sepolia ETH already funded. The 0.1 gwei budget is well above measured prices, so this covers the Sepolia work and the bridge. Report if the balance runs low.
+
+**After M1 deployment (2026-12-05).**
+
+- **Actual prices paid:** about 0.0505 gwei on Sepolia and 0.0015 gwei on Unichain Sepolia.
+- **Balances left:** 0.0374 ETH on Sepolia and 0.00999 ETH on Unichain Sepolia (see `docs/DEPLOYMENTS.md`).
+- **Sepolia outlook:** the remaining M5 estimate (about 400M gas) costs about 0.02 ETH at the price actually paid, so 0.0374 ETH is enough.
 
 ## D-29 Unichain Sepolia bridge — Confirmed
 
@@ -734,7 +747,7 @@ Sources:
 
 - **Per asset.** Each asset has its own cap per period; the native coin uses the zero address. The initial caps are set in the constructor. An asset without a cap cannot be released.
 - **Fixed periods.** Periods are `PERIOD` seconds long, numbered `block.timestamp / PERIOD`. Up to twice the cap can therefore leave around a period boundary. This is simpler and cheaper than a rolling window, and the documentation states it.
-- **Changing a cap.** `setPayoutCap(token, newCap)` is a signed action. A lower or equal cap applies at once and cancels any pending increase. A higher cap applies only after `CAP_INCREASE_DELAY`.
+- **Changing a cap.** `setPayoutCap(token, newCap)` is a signed action. A lower or equal cap applies at once and cancels any pending increase. A higher cap applies only after `CHANGE_DELAY` (D-32).
 - **Order of checks.** The cap is checked and recorded before the signature is verified. A release over the cap fails without spending verification gas or using up the nonce.
 - **Cost.** About 27,000 extra gas per release.
 
@@ -751,7 +764,7 @@ Sources:
 
 **Values (proposed).** For the M2 testnet: a period of 1 day, an increase delay of 3 days, and caps sized to the working float. Mainnet caps are set at M7 from the capital cap.
 
-## D-31 Operator key custody and signing tool — Open
+## D-31 Operator key custody and signing tool — Accepted
 
 **Maintainer decision.** The Falcon key that approves `PQTreasury` actions belongs to the operator and stays offline. It is never available to the agent Worker. The full custody model is in `SECURITY.md`.
 
@@ -769,11 +782,47 @@ Sources:
 
 **Alternative.** A VS Code task that runs a Node script with prompt boxes. It needs no browser, but the output appears in a terminal panel.
 
+**Maintainer decision.** Build the offline HTML page in M2.
+
+## D-32 Operating-account timelock and recovery pause — Done
+
+**Maintainer decision.**
+
+- An operating-account change waits for the same delay as a cap increase.
+- Starting a recovery with the backup key pauses all payouts until the recovery is finalized or cancelled.
+
+**Design**
+
+- **One delay.** `CAP_INCREASE_DELAY` is renamed `CHANGE_DELAY`. It applies to both cap increases and operating-account changes.
+- **Operating-account changes.**
+  - `setOperatingAccount(new)` schedules the change. `operatingAccount()` returns the new account only once the delay has passed. The change is written to storage the next time it is used.
+  - Signing the current account cancels a pending change.
+  - A release signed for the old account still pays the old account during the delay. After the delay, it fails, because the signed recipient no longer matches.
+- **Recovery pause.**
+  - `release` reverts with `PayoutsPausedForRecovery` while `PQAuthorizer` holds a pending recovery for the operator. The check comes before the cap and the signature, so the nonce is not used up.
+  - The pause also holds after the recovery delay has passed, until someone finalizes the recovery (anyone may).
+  - Other treasury actions are not paused, so after recovery the new key can cancel a pending redirect and lower caps.
+- **Known limit.** The primary key may cancel a recovery, which lifts the pause. `SECURITY.md` explains what this means if the primary key is stolen.
+
+**Tests.** 7 new tests, all using valid signatures:
+
+- The new account applies only after the delay, to the second.
+- A release during the delay pays the old account.
+- A release signed for the new account fails before the delay and succeeds after it.
+- A pending change can be cancelled.
+- A release is refused while a recovery is pending, including after the delay. The nonce is not used up.
+- Releases resume after the recovery is cancelled, and after it is finalized.
+
+## D-33 Testnet deployments (M1) — Done
+
+`ZKNOX_falcon`, `ZKNOX_dilithium` and `PQAuthorizer` are deployed on Ethereum Sepolia and Unichain Sepolia. All six are verified on Sourcify with an exact match, and checked against the live chains with `script/CheckDeployment.s.sol`. Addresses, transactions and costs are in `docs/DEPLOYMENTS.md`.
+
+`PQTreasury` is not deployed on these networks. It is deployed on Hedera testnet at M2.
+
 ## Changes accepted on 2026-12-05
 
 The maintainer accepted proposals 1–10 from the M0 report, with the adjustments recorded in D-03, D-05, D-13, D-15, D-18, D-20 and D-21. Brief revision 2 reflects all of them.
 
 ## Open questions
 
-- **D-24:** approve the drafted public issue for `ZKNoxHQ/ETHDILITHIUM`.
-- **D-31:** approve the offline HTML signing page (or choose the VS Code task).
+- **D-24:** further upstream details (withheld pending upstream fix).

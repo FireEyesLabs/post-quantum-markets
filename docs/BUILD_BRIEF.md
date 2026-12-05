@@ -260,8 +260,10 @@ Each revenue type is recorded under its own ledger category:
 A vault that holds most of the agent's capital, in HBAR and HTS tokens.
 
 - **Release rule:** `release(asset, amount, nonce, sig)` sends funds **only to the agent's registered operating account**. It requires an operator Falcon signature verified through `PQAuthorizer`.
-- **Destination is fixed:** changing the operating account is itself a Falcon-authorized action.
-- **Payout cap (D-30):** each asset has a cap per period that the contract enforces even with a valid signature. Lowering a cap is immediate; raising one is delayed by `CAP_INCREASE_DELAY`.
+- **Destination is fixed:** changing the operating account is itself a Falcon-authorized action, and is delayed (below).
+- **Payout cap (D-30):** each asset has a cap per period that the contract enforces even with a valid signature. Lowering a cap is immediate; raising one is delayed by `CHANGE_DELAY`.
+- **Operating-account timelock (D-32):** a change of operating account takes effect only after `CHANGE_DELAY`, and can be cancelled until then.
+- **Recovery pause (D-32):** while a recovery with the backup key is pending, all payouts are refused.
 - **Operator key custody (D-31):** the Falcon key that signs treasury actions belongs to the operator and stays offline. It is never available to the agent Worker. The agent sends release requests, and the operator signs them in an offline signing tool. See `SECURITY.md`.
 - **Deposits:** anyone can deposit.
 - **No owner key:** there is no ECDSA owner and no admin bypass.

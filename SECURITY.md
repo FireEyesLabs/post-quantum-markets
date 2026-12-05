@@ -34,15 +34,19 @@ Each key has one holder and one job. No key that can move treasury funds is ever
 
 **Limits that hold even with a valid signature**
 
-- **Destination.** `release` pays only the treasury's current operating account.
-- **Payout cap.** Each asset has a cap per period, enforced by `PQTreasury`. An asset with no cap cannot be released. Lowering a cap takes effect at once. Raising one takes effect only after `CAP_INCREASE_DELAY`, so a stolen key cannot raise the cap and drain the treasury in one step. The period is fixed, so up to twice the cap can leave across a period boundary.
+- **Destination.** `release` pays only the treasury's current operating account. Changing that account takes effect only after `CHANGE_DELAY`. Until then, releases still pay the old account, and the change can be cancelled.
+- **Payout cap.** Each asset has a cap per period, enforced by `PQTreasury`. An asset with no cap cannot be released. Lowering a cap takes effect at once. Raising one takes effect only after `CHANGE_DELAY`, the same delay as for an operating-account change. The period is fixed, so up to twice the cap can leave across a period boundary.
+- **Recovery pause.** While a recovery of the operator's key is pending, every release is refused, even with a valid signature. Releases resume when the recovery is finalized or cancelled.
 - **Replay.** Each signature is bound to a nonce, the chain, the authorizer and the treasury.
 
 **If the operator's primary key is stolen**
 
-- The attacker can release at most the payout cap per period, and can change the operating account to an address they control.
-- The attacker can cancel a recovery started with the backup key, because the primary key is allowed to cancel recoveries. This protects against a stolen backup key, at the cost of this case.
-- The payout cap therefore limits the loss rate, not the total loss. The treasury should hold no more than the operator is prepared to lose over the time it takes to notice and react.
+- **Before the operator reacts.** The attacker can release up to the payout cap per period, but only to the current operating account, which the agent controls. A redirect to the attacker's own address, or a higher cap, takes effect only after `CHANGE_DELAY`.
+- **When the operator reacts.** The operator starts a recovery with the backup key. All releases stop at once, so a redirect or cap increase that later becomes due cannot pay out while the recovery is pending.
+- **What the attacker can still do.** The primary key is allowed to cancel a recovery; this protects against a stolen backup key. An attacker who keeps cancelling recoveries also lifts the pause each time. The operator must then start a new recovery each time, and should move the agent's working float out of the operating account.
+- **After recovery.** The new primary key can cancel any pending redirect (by signing the current operating account) and lower any cap. Signatures made with the old key stop working.
+
+**Choosing `CHANGE_DELAY`.** It should be longer than the time the operator needs to notice a problem and start a recovery. The payout cap then limits what can leave in that time.
 
 **If the agent Worker is compromised**
 

@@ -12,6 +12,7 @@ A self-funding market-making agent on Hedera. Its ownership and authorization ar
 - [Decisions](docs/DECISIONS.md)
 - [External services](docs/EXTERNAL_SERVICES.md)
 - [Economics](docs/ECONOMICS.md)
+- [Deployments](docs/DEPLOYMENTS.md)
 
 ## Licence
 
