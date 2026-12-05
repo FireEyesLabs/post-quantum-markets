@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pqm-agent",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "NETWORK": "testnet",
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "MARKET", "class_name": "MarketMakerDO" },
+      { "name": "LEDGER", "class_name": "LedgerDO" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MarketMakerDO", "LedgerDO"] }],
+}
