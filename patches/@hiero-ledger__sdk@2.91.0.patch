@@ -1,0 +1,31 @@
+diff --git a/lib/cryptography/sha384.browser.cjs b/lib/cryptography/sha384.browser.cjs
+index ed9b8e43751a6546b1e89083bbfc28bdf5565348..46fe7269811d288798802de7f720366814468f3e 100644
+--- a/lib/cryptography/sha384.browser.cjs
++++ b/lib/cryptography/sha384.browser.cjs
+@@ -16,5 +16,5 @@ async function digest(data) {
+   // in secure context.
+   const input = data.buffer instanceof ArrayBuffer ? data : new Uint8Array(data);
+   // eslint-disable-next-line n/no-unsupported-features/node-builtins
+-  return new Uint8Array(await window.crypto.subtle.digest("SHA-384", input));
++  return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-384", input));
+ }
+\ No newline at end of file
+diff --git a/lib/cryptography/sha384.browser.js b/lib/cryptography/sha384.browser.js
+index e301555b4d1af79a3a88353a6bd8afaae6a17999..2bde8d81ce45411104ae9ea5470f19841bbf14a0 100644
+--- a/lib/cryptography/sha384.browser.js
++++ b/lib/cryptography/sha384.browser.js
+@@ -1,2 +1,2 @@
+-async function n(n){const r=n.buffer instanceof ArrayBuffer?n:new Uint8Array(n);return new Uint8Array(await window.crypto.subtle.digest("SHA-384",r))}export{n as digest};
++async function n(n){const r=n.buffer instanceof ArrayBuffer?n:new Uint8Array(n);return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-384",r))}export{n as digest};
+ //# sourceMappingURL=sha384.browser.js.map
+diff --git a/src/cryptography/sha384.browser.js b/src/cryptography/sha384.browser.js
+index 4ea3aa71fe81c2a97c40a495669849926c0c58e5..83b2815c5046a4218a6ce565395b76cf622ea60e 100644
+--- a/src/cryptography/sha384.browser.js
++++ b/src/cryptography/sha384.browser.js
+@@ -11,5 +11,5 @@ export async function digest(data) {
+     const input =
+         data.buffer instanceof ArrayBuffer ? data : new Uint8Array(data);
+     // eslint-disable-next-line n/no-unsupported-features/node-builtins
+-    return new Uint8Array(await window.crypto.subtle.digest("SHA-384", input));
++    return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-384", input));
+ }
