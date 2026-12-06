@@ -57,6 +57,7 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-39 | V2 range manager (M3)                                    | Done                    | An inventory-aware range on SaucerSwap V2 USDC/HBAR 0.15%. Every step re-reads the chain, so a lost state cannot cause a second mint                                                   |
 | D-40 | Operator alerts on the operator page                     | Done                    | Telegram is dropped. Alerts are kept in the market Durable Object and shown on the operator page                                                                                       |
 | D-41 | Queued signing requests                                  | Done                    | Pending requests take consecutive nonces, so the operator can sign several in one session. Stale ones are marked expired                                                               |
+| D-42 | V3 order-book client (M3)                                | Done (no live orders)   | Order types taken from the verified reactor source. Signatures proven against SaucerSwap's testnet reactor by simulation. Placing orders is disabled                                   |
 
 ---
 
@@ -917,6 +918,8 @@ The signing page saves `pqm-primary-falcon512.key.json`, `pqm-backup-mldsa44.key
 | Approve USDC, then WHBAR, for the manager       | Worker               | 726,816  | 1.26     | Each; one-time                                                                               |
 | Mint #552, centred −76800 to −75570, from WHBAR | Worker               | 704,164  | 1.23     | Plus the mint fee                                                                            |
 
+**Rebalancing on testnet.** Both halves of a rebalance ran live through the Worker: the withdrawal of #551 and the opening of #552 from the tokens it returned. The policy's own rebalance trigger is covered by unit tests but has not fired on testnet yet. An outside account trades the pool back to its reference price within about 25 seconds of any push, and the pool holds only about 0.3 USDC, so the price cannot be held more than 150 ticks away for the 10-minute wait. A controlled attempt (three pushes totalling 9 HBAR by the deployer) reached 118 ticks outside the range before it was traded back. The long-running testnet operation is expected to show a natural rebalance; see `docs/PROGRESS.md`.
+
 Position #551 earned 100 units (0.0001 USDC) of swap fees, recorded as `lp_fees` revenue. A full rebalance (withdraw and mint) costs about 1.65 HBAR of gas plus the $0.05 mint fee, about $0.13 in total at the current rate; that is the bar the M4 cost-benefit gate must clear.
 
 ## D-40 Operator alerts on the operator page — Done
@@ -934,6 +937,35 @@ The maintainer will sign treasury requests in batches. Previously every pending 
 - A new request takes the next nonce after the highest pending one. The operator page lists pending requests oldest first, which is nonce order, and they must be uploaded in that order: the treasury rejects a nonce out of turn, and the agent's simulation catches it before any gas is spent.
 - Each tick, a pending request whose nonce is below the operator's on-chain nonce is marked `expired`, since its signature can never be used.
 - The agent still creates at most one automatic top-up at a time. More can be queued through the admin endpoint.
+
+## D-42 V3 order-book client (M3) — Done, no live orders
+
+The brief asks for a V3 order client built against the mainnet API, with signing tested and no live orders (D-03: V3 quoting is a mainnet-only stretch goal).
+
+**What the docs leave out.** The API documentation gives the endpoints and the signature wire format (one mode byte, `0x00` for EIP-712, then the signature), but not the EIP-712 types of an order. They come from the verified source of the mainnet `PartialFillLimitOrderReactor` on Sourcify (`PartialFillLimitOrderLib.sol`):
+
+```
+PartialFillLimitOrder(OrderInfo info,PartialFillInputToken input,OutputToken output,bool makerOnly,bool takerOnce,uint32 maxTakerFeePips,uint32 maxMakerFeePips)
+OrderInfo(address reactor,address swapper,uint256 nonce,uint256 deadline,address additionalValidationContract,bytes additionalValidationData)
+OutputToken(address token,uint256 amount,address recipient)
+PartialFillInputToken(address token,uint256 amount)
+```
+
+**Design (`packages/hedera/src/orderbook.ts`).**
+
+- **Never sign what the server built without checking it.** The API builds each order and assigns its nonce. Before signing, `checkBuiltOrder` compares the built order with what the agent asked for. It refuses a different reactor, swapper, token or recipient; a larger input; a worse price; a later deadline; any validation contract or data; a missing maker-only flag; and fee caps above the configured maximum. This is the rule the operator's signing tool follows.
+- **Maker quotes** (`makerIntent`) snap the size down to the market's size step and the price to whole quote units, rounding asks up and bids down, and refuse orders below the minimum notional (15 USDC on mainnet HBAR/USDC).
+- **Cancelling.** Off-chain through the API, or on-chain: `cancelOrder` from the swapper, or `cancelOrderWithSignature`, which any account can relay with the swapper's signed `CancelOrder(bytes32 orderHash,uint256 deadline)`.
+- **Off by default.** Building, saving and cancelling throw unless the client is created with `liveOrders: true`. Nothing in this repository sets it; the agent does not use the client yet.
+
+**How the signing was proven (`tools/ops/src/orderbook-check.ts`, 2026-12-06).**
+
+1. **Mainnet, read-only.** `GET /books` and `GET /signature/domain` on the mainnet API. The domain (`PartialFillLimitOrderReactor`, version 1, chain 295, `0xa2c2…b86C`) matches the reactor's own `eip712Domain()`, read through the mainnet mirror node.
+2. **Against a deployed reactor.** The reactor verifies signatures through Hedera's account service (HIP-632), so the signer must be a real Hedera account. A throwaway key cannot be checked on mainnet, and this project never uses a mainnet account. So the agent's testnet account signed a test order and a cancellation of it, and the testnet mirror node _simulated_ a relayed `cancelOrderWithSignature` on SaucerSwap's testnet reactor (`0xA09d…7cF0`). The reactor checks both signatures before changing anything.
+   - Result: **accepted**. With one byte of the order signature changed: **refused** with `InvalidSignature()` (`0x8baa579f`).
+   - Nothing was sent; no order was placed.
+
+**Still open for mainnet** (listed in `docs/MAINNET.md`): the auth challenge's signature scheme is undocumented (the client signs it as an EIP-191 message); the request envelopes of `/orders/build` and `/cancel` are undocumented; onboarding and terms acceptance must be done by the account holder; the token allowance's spender must be confirmed; and live fees differ from the docs (maker 0 pips, taker 1200 pips, minimum 15 USDC on all five markets).
 
 ## Changes accepted on 2026-12-05
 

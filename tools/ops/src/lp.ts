@@ -2,11 +2,12 @@
  * Range-manager operations on testnet, outside the Worker, using the same `RangeManager` code.
  *
  *   lp.ts status              Pool, position, balances and the decision the agent would take.
- *   lp.ts step [--simulate] [--stale-min-seconds N]
+ *   lp.ts step [--simulate] [--stale-min-seconds N] [--max-distance-ticks N]
  *                             One real step as the agent. With --simulate, each transaction is
- *                             simulated by the mirror node and nothing is sent. The second flag
- *                             shortens the policy's wait before a stale range is replaced, for
- *                             a testnet rebalance exercise; every other rule is unchanged.
+ *                             simulated by the mirror node and nothing is sent. The other flags
+ *                             shorten the policy's wait and distance before a stale range is
+ *                             replaced, for a testnet rebalance exercise on a pool too thin to
+ *                             move far; every other rule is unchanged.
  *   lp.ts unwrap              Turns all of the agent's WHBAR back into HBAR (to wind down).
  *   lp.ts swap <hbar|usdc> <amount>
  *                             The testnet deployer swaps in the pool, standing in for outside
@@ -33,15 +34,19 @@ import { privateKeyToAccount } from "viem/accounts";
 
 import { AGENT_DEV_VARS, loadConfig, loadDeployer, log, readEnvFile, REPO } from "./common.js";
 
-const staleFlag = process.argv.indexOf("--stale-min-seconds");
+function flag(name: string): number | undefined {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? undefined : Number(process.argv[index + 1]);
+}
 const baseConfig = loadConfig();
-const config =
-  staleFlag === -1
-    ? baseConfig
-    : {
-        ...baseConfig,
-        lp: { ...baseConfig.lp, staleMinSeconds: Number(process.argv[staleFlag + 1]) },
-      };
+const config = {
+  ...baseConfig,
+  lp: {
+    ...baseConfig.lp,
+    staleMinSeconds: flag("--stale-min-seconds") ?? baseConfig.lp.staleMinSeconds,
+    maxDistanceTicks: flag("--max-distance-ticks") ?? baseConfig.lp.maxDistanceTicks,
+  },
+};
 if (config.network !== "testnet") throw new Error("this script only runs on testnet");
 const mirror = new MirrorClient(config.hedera.mirrorNodeUrl);
 const venue = config.saucerswapV2;

@@ -1,0 +1,47 @@
+# Progress
+
+One short report per milestone. Milestones are defined in `docs/BUILD_BRIEF.md` §9. Every decision referred to here is recorded in `docs/DECISIONS.md`.
+
+All work runs on test networks only. Mainnet steps are documented in `docs/MAINNET.md` and are not carried out by this project.
+
+## M0–M2 (summary)
+
+- **M0, research.** Every assumption in the brief was tested against live services (D-01 to D-22).
+- **M1, contracts.** `PQAuthorizer` and `PQTreasury`, with Falcon-512 and ML-DSA-44 verification on-chain. Deployed and verified on Sepolia and Unichain Sepolia (D-23 to D-33).
+- **M2, Hedera.** Contracts deployed on Hedera testnet, operator keys registered, and the first Falcon-authorized treasury release sent. The Worker writes hash-chained HCS ledgers with ML-DSA checkpoints. Agent identity: an HCS-14 UAID and an HCS-11 profile (D-34 to D-38).
+
+## M3 — Liquidity provision (testnet)
+
+**Done.**
+
+- **Range manager on SaucerSwap V2 (D-39).** The Worker runs it every 30 seconds on the testnet USDC/HBAR 0.15% pool.
+  - The pure policy lives in `@pqm/strategy`. Its tick and liquidity maths are exact ports of Uniswap's, checked against Uniswap's published values and the live pool.
+  - The range follows the inventory: centred with both tokens, an ask range with HBAR only, a bid range with USDC only.
+  - Each step re-reads the chain, so a lost Durable Object or a missed result cannot cause a second mint.
+- **Live on testnet.**
+  - Position #551 (ask range, 5 HBAR) was opened by the ops tool running the same code. Outside flow bought about 1.37 HBAR from it, and it earned 0.0001 USDC in fees.
+  - The Worker withdrew #551 on an operator halt, then opened #552, a centred range, from the WHBAR and USDC it got back.
+  - Every step is on the HCS ledgers, and both ledgers verify as VALID:
+    - `lp.open`, `lp.withdraw` and `lp.approve` on the decisions topic;
+    - `lp_gas`, `venue_fee` and `lp_fees` on the ledger topic.
+- **Costs measured.** A full rebalance costs about 1.65 HBAR of gas plus the $0.05 mint fee, about $0.13 in total. HTS operations through the EVM are expensive (an `approve` used about 727,000 gas), so the HBAR side is kept as WHBAR between positions, which saves an unwrap of about 1.2 HBAR per rebalance.
+- **Treasury gas in HBAR.** `treasury_gas` cost entries now record the HBAR fee from the transaction's Hedera record, not only gas units.
+- **Queued signing requests (D-41).** Pending requests take consecutive nonces, so several can be signed in one session. Stale ones are marked expired.
+- **Operator alerts (D-40).** Telegram is removed. Alerts appear on the operator page with a summary of the loop, the float and the position.
+- **V3 order-book client (D-42).**
+  - Built against the mainnet API, with order types taken from the verified reactor source. Built orders are checked field by field before signing.
+  - Signatures were proven by simulation against SaucerSwap's testnet reactor: accepted, and a corrupted signature refused.
+  - No orders were placed; placing orders is disabled in code.
+- **Tests and CI.** 103 TypeScript tests and 67 Foundry tests pass. CI is green.
+
+**Not yet observed.** The policy's own rebalance trigger has not fired on testnet. An outside account trades the pool back to its reference price within about 25 seconds, and the pool holds only about 0.3 USDC, so a test push cannot hold the price far enough away for long enough (D-39). The trigger is unit-tested, and both halves of a rebalance ran live through the Worker. The long-running operation (M7) will watch for a natural rebalance, and its report will say whether one happened.
+
+**Balances at the end of M3 (testnet).**
+
+| Account                     | Balance                               |
+| --------------------------- | ------------------------------------- |
+| Agent `0.0.11743476`        | 10.93 HBAR, 2.26 WHBAR, position #552 |
+| `PQTreasury` `0.0.11757441` | 5 HBAR                                |
+| Deployer `0.0.11743404`     | 23.91 HBAR                            |
+
+The agent's float is close to its 10 HBAR top-up threshold. The top-up request will wait for the operator's batched signing session (`docs/OPERATOR_TODO.md`). Meanwhile, a 3 HBAR gas floor keeps the agent from opening positions it could not afford to withdraw.
