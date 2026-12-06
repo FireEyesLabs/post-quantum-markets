@@ -47,3 +47,12 @@ export {
   type SigningAction,
   type SigningRequest,
 } from "./signing.js";
+export {
+  describeRoles,
+  evmDeploymentSchema,
+  operatorCallsAbi,
+  parseEvmDeployment,
+  reviewOperatorCall,
+  type EvmCall,
+  type EvmDeployment,
+} from "./evm.js";

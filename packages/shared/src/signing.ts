@@ -7,6 +7,7 @@
  * configuration, and shows the result in plain language with `describeRequest`.
  */
 import {
+  accountExecuteAction,
   authorizationDigest,
   cancelRecoveryAction,
   recoverAction,
@@ -22,6 +23,7 @@ import { getAddress, zeroAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
 
 import { findToken, formatUnits, type NetworkConfig } from "./config.js";
+import { reviewOperatorCall, type EvmDeployment } from "./evm.js";
 import { addressToEntityId } from "./hedera-ids.js";
 
 export const SIGNING_REQUEST_FORMAT = "pqm.signing-request.v1";
@@ -59,6 +61,25 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("treasury.setOperatingAccount"), newAccount: address }),
   z.object({ type: z.literal("treasury.setPayoutCap"), token: address, newCap: uint }),
   z.object({ type: z.literal("treasury.associateToken"), token: address }),
+  /** A batch for the operator's `PQAccount` on an EVM chain (D-49). */
+  z.object({
+    type: z.literal("account.execute"),
+    calls: z
+      .array(
+        z
+          .object({
+            target: address,
+            value: uint,
+            data: z
+              .string()
+              .regex(/^0x([0-9a-fA-F]{2})*$/)
+              .transform((v): Hex => v.toLowerCase() as Hex),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(16),
+  }),
 ]);
 export type SigningAction = z.infer<typeof actionSchema>;
 
@@ -66,7 +87,8 @@ export const signingRequestSchema = z
   .object({
     format: z.literal(SIGNING_REQUEST_FORMAT),
     id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-    network: z.enum(["testnet", "mainnet"]),
+    /** A Hedera network, or `sepolia` for the fleet's ENS names. */
+    network: z.enum(["testnet", "mainnet", "sepolia"]),
     chainId: z.number().int().positive(),
     authorizer: address,
     consumer: address,
@@ -130,6 +152,8 @@ export function actionHash(action: SigningAction): Hex {
       return treasurySetPayoutCapAction(action.token, action.newCap);
     case "treasury.associateToken":
       return treasuryAssociateAction(action.token);
+    case "account.execute":
+      return accountExecuteAction(action.calls);
   }
 }
 
@@ -168,7 +192,9 @@ function describeAccount(account: Address): string {
 export function reviewRequest(
   request: SigningRequest,
   configs: readonly NetworkConfig[],
+  evmDeployments: readonly EvmDeployment[] = [],
 ): RequestReview {
+  if (request.network === "sepolia") return reviewEvmRequest(request, evmDeployments);
   const problems: string[] = [];
   const config = configs.find((c) => c.network === request.network);
   const lines: { label: string; value: string }[] = [];
@@ -227,6 +253,10 @@ export function reviewRequest(
   let summary: string;
   const a = request.action;
   switch (a.type) {
+    case "account.execute":
+      problems.push(`Account batches are only for the ENS fleet, not for ${networkName}.`);
+      summary = "Account batch on the wrong network";
+      break;
     case "treasury.release":
       summary = `Release ${amountLabel(a.token, a.amount)} from the treasury to the operating account`;
       add("Asset", tokenLabel(a.token));
@@ -278,4 +308,62 @@ export function reviewRequest(
   );
 
   return { problems, summary, lines, signer: signerKeyFor(a), digest: requestDigest(request) };
+}
+
+/** Reviews a request for the fleet's ENS deployment on an EVM chain (D-49). */
+function reviewEvmRequest(
+  request: SigningRequest,
+  deployments: readonly EvmDeployment[],
+): RequestReview {
+  const problems: string[] = [];
+  const lines: { label: string; value: string }[] = [];
+  const add = (label: string, value: string): void => {
+    lines.push({ label, value });
+  };
+  const signer = signerKeyFor(request.action);
+  const digest = requestDigest(request);
+  const d = deployments.find((x) => x.network === request.network);
+  if (d === undefined) {
+    problems.push(`The tool has no deployment for "${request.network}".`);
+    return { problems, summary: "Unknown network", lines, signer, digest };
+  }
+  const networkName = `Ethereum Sepolia (chain ID ${d.chainId.toString()})`;
+  if (request.chainId !== d.chainId) {
+    problems.push(`Chain ID ${request.chainId.toString()} does not match ${networkName}.`);
+  }
+  if (request.authorizer !== d.authorizer) {
+    problems.push(`PQAuthorizer ${request.authorizer} is not the known one for ${networkName}.`);
+  }
+  if (d.operator.subjectId === null || request.subjectId !== d.operator.subjectId) {
+    problems.push(`Subject ${request.subjectId} is not the configured operator subject.`);
+  }
+  let summary: string;
+  const a = request.action;
+  if (a.type === "register") {
+    summary = `Register the operator's keys with PQAuthorizer on ${networkName}`;
+    if (request.consumer !== request.authorizer) {
+      problems.push("A registration must be addressed to PQAuthorizer itself.");
+    }
+    add("Falcon key hash", a.falconKeyHash);
+    add("Backup (ML-DSA-44) commitment", a.backupKeyCodeHash);
+  } else if (a.type === "account.execute") {
+    summary = `Run ${a.calls.length.toString()} call(s) from the operator's account, which owns ${d.fleet.name}`;
+    if (d.operator.account === null || request.consumer !== d.operator.account) {
+      problems.push(`Account ${request.consumer} is not the operator's account on ${networkName}.`);
+    }
+    a.calls.forEach((call, i) => {
+      const r = reviewOperatorCall(call, d);
+      if ("problem" in r) problems.push(`Call ${(i + 1).toString()}: ${r.problem}`);
+      else add(`Call ${(i + 1).toString()}`, r.description);
+    });
+  } else {
+    summary = `${a.type} is not allowed on ${networkName}`;
+    problems.push(`Only registrations and account batches are signed for ${networkName}.`);
+  }
+  add("Network", networkName);
+  add(a.type === "register" ? "Authorizer" : "Account", request.consumer);
+  add("Subject", request.subjectId);
+  add("Nonce", request.nonce.toString());
+  add("Signing key", "Falcon-512 (primary)");
+  return { problems, summary, lines, signer, digest };
 }

@@ -54,6 +54,15 @@ export const networkConfigSchema = z.object({
       .nullable(),
     /** HCS-14 universal agent ID (D-38); set after registration. */
     uaid: z.string().startsWith("uaid:").nullable(),
+    /**
+     * The agent's public base URL (D-46), with no trailing slash. The one place the hostname is
+     * set: ENS endpoint records, the x402 resource, the registry profile and the demo links all
+     * derive from it.
+     */
+    publicUrl: z
+      .string()
+      .regex(/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~-]+)*$/)
+      .nullable(),
   }),
   operator: z.object({
     /** The operator's `PQAuthorizer` subject, which `PQTreasury` trusts. */

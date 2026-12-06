@@ -1,0 +1,122 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "ens": {
+    "registrar": "0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3",
+    "ethRegistry": "0xd4ebcbbdf463c9c45784603db0ddd499bc44a8b4",
+    "universalResolver": "0x24e1d8e068620b647ca097f961a61055f4f42d72",
+    "verifiableFactory": "0xda70306c98e97ece36f997a21368e53298572991",
+    "userRegistryImpl": "0x0822d199699f0a9d378617817a1439663234a126",
+    "resolverImpl": "0x115eb53f0c60696633855f90b138178fb40b2b2c",
+    "mockUsdc": "0x240b0316df57887dbbe58b586508b19e633a14aa"
+  },
+  "authorizer": "0x6B54C48124Aa4eB237D7508484b9aE34E9847cD3",
+  "agentRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "contracts": {
+    "factory": "0xf9a764cca705851d4486213b80425461320f6b72",
+    "quantumSafeCheck": "0xf4eb241806a2f659fe4e3f9fd00dabe1837f0f36",
+    "migrator": "0x4c994cdbdc3d70f233d845549d38c8533353b5bd"
+  },
+  "operator": {
+    "subjectId": "0xe207367b562a3025bd2a0fbbfdf42087552eec929d139a371a8c56af37220cbc",
+    "account": "0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F"
+  },
+  "fleet": {
+    "name": "pqmarkets.eth",
+    "registry": "0x1E85c15310e0fBdEd061eB13A13193066A00aF51",
+    "resolver": "0xCec01E3E413D0B222F5e2f4035726FC77CE5147a",
+    "expiry": "1828081164"
+  },
+  "identities": {
+    "scout": {
+      "subject": "0xfc798e7ad7dee6afe8b46129fc5be0491fa26bafa2721ae4e4d9394a70981f89",
+      "account": "0x36B57Eacf466e0335Bb6aFa51894dF4b77256a47",
+      "resolver": "0x8d6a9aAf732E2bB89B75E23B4778fCf94aE24b05",
+      "agentId": "11983"
+    },
+    "strategist": {
+      "subject": "0x9ff952b18d34a7673adf591bc1c891bac7ed24621bedee65f06d8ceca3ccafdb",
+      "account": "0xf89a04Bd29f30E7aCf72Bdb3C16D3DA5EC4203d4",
+      "resolver": "0xcBAE9cb0744846F906381a20bC6B14F9a4983164",
+      "agentId": "11984"
+    },
+    "risk": {
+      "subject": "0xddfe67b3d55d56c26a2dafc8730b183a945c7184f26b06012b54e62ce6cfd1fe",
+      "account": "0x58Dfb8Cf39535EB45770Bd6EBA44F2842999223d",
+      "resolver": "0xD3A1F4c003b2041aD5A1D51587Eb8F1cCe5B6af6",
+      "agentId": "11985"
+    },
+    "mm": {
+      "subject": "0xf33d982bb3cad52495eb1c489b7cf43b83b115facb750ed9233a2e1e603751c9",
+      "account": "0x391e9BC6C167Ec8E30683399dA75a1E677099f37",
+      "resolver": "0x97c55D1101119424381829C2407885F60D3Dd489",
+      "agentId": "11986"
+    },
+    "impostor": {
+      "subject": "0x5973206a9fa526bddac85e8e2e0e37548cfc41c3a95f8958d4e5cc20dbc6c37f",
+      "account": "0xf6772d47A523Fe8868F791830Bde1FdFfa23Ff11",
+      "resolver": "0x22e6e3f84A0717B17639d34CF0916EA01de1E5f4",
+      "agentId": null
+    }
+  },
+  "demo": {
+    "lookalike": "pqrnarkets.eth",
+    "impostor": "pqmarkets-mm.eth",
+    "lookalikeResolver": "0xc6eCdDe87BccDeBaE354061bB89e0967cC43F05d"
+  },
+  "retired": {
+    "note": "Deployed on 2026-12-06 before the root was moved to the operator's key, never attached to any name. Hold no roles over any live name.",
+    "fleetSubject": "0xe9dcfebaec0fe49386143553ad32eed9d25e4189ef2010e055ad07b835b3f645",
+    "fleetAccount": "0x9bDa28E76a5Bcab63157dDE81A391D5Ed77C5EeA",
+    "fleetResolver": "0xED41d3476F0136b5f4a6504f8c72aD60C898922C",
+    "fleetRegistry": "0x71b89c316c31b1A7a7c4fA5435f96fb54Bb283F8"
+  },
+  "transactions": {
+    "subject:fleet": "0x2c097ca157459921f408f899128a1df20f884ff6339b512b50459513cc318935",
+    "subject:scout": "0x45baea29e0d1110f48367df5ca7d87f94cd826db7aeb791c01f57f4679c0f172",
+    "subject:strategist": "0xbd4e55b38d424883a0c26a0bea0b1f9ec05d3acbc296386c620a6794ce8101fe",
+    "subject:risk": "0xbc8346d037f4661f44a241200f0122da102557c6c7fd0f95bc83df990a1765c6",
+    "subject:mm": "0x9e8dd407a8a3842f7faac2bce8eeb3de466c2908775f1286da01a13aa83fe844",
+    "subject:impostor": "0x7902247759fa2c76dcd5db21a8ce25d675d470dc128ab6aa393471fc940c16dd",
+    "deploy:PQAccountFactory": "0x2785140a59af9998a00ace2c8b96304d2061fd6a05b3ff88d927b6056288c7f1",
+    "deploy:QuantumSafeCheck": "0x1fa838c1ccc28b395e03c648ba9044ae42db95795b6188f5a2e2a7f9457f2891",
+    "deploy:PQNameMigrator": "0x8e879c93dc642947d12ce94080e0ff45b71870a354729b7e7675f23cb46ebfa5",
+    "account:fleet": "0x2ab7b053bb2983b7d5c1cd0bfbcfa747b12c959364595c6d6143bd7fce7d9012",
+    "account:scout": "0xb59c6027b38edabb2a68e283613bcd101b27383b776909981a98eb0febf1c1c0",
+    "account:strategist": "0x1d841ab3a5bc7193d9538af9bbb7f4b164db7028d8ff816a97b9b4fc83613047",
+    "account:risk": "0x5883d26652ac75432a52a0f10ff74e03054d0e7cff13471c0361e0c99cbae731",
+    "account:mm": "0x73cefad4624cff20ff63bf38cf66c6b616d21275e4bd0d52720ab0d6f803e0c2",
+    "account:impostor": "0xaf7dfae1a79df6ce6d7cc8cf25618388f326996302d9b46b1be4211d1c9f93d7",
+    "erc8004:scout": "0x64f831a0cb7131439f8bdc38c758fec64e3bb4dad740459af2a14185a7b3cd26",
+    "erc8004-transfer:scout": "0x3d551e0c95be0e01bb2fed66fad85278d97804c79d84af81123e36c72bf742f9",
+    "erc8004:strategist": "0xf609657c6a0a0a2470a742aee5c9599931699e32a4dd97bf23f2d5d58e31fcdb",
+    "erc8004-transfer:strategist": "0x63afc50c8dceed442f9251fc08165472d8ff9026d9d2f368e6a4b940ecc8390f",
+    "erc8004:risk": "0x6528de726bdb2f5f9f9e3994f09fd1a718eaaf5a6bce16be6306bb02935f4b56",
+    "erc8004-transfer:risk": "0xeb30bc56035cb044986db8cbc768a65ee2ca806e8c5a208b39cdbe6c4e916fd0",
+    "erc8004:mm": "0xcc3c6644ea7f6bd75cce32095a680a0315f4c263bbdeaae0f09882206acd28d4",
+    "erc8004-transfer:mm": "0x693c4216f944ce4949ee449212dcb988909c1c76a47324f9d33759cc7cc599b1",
+    "resolver:fleet": "0x98100e9144a0003cd4eae34d15269d768633e3f334a0ec9e95854ff74371b537",
+    "resolver:scout": "0x52d44054daa6e8694d0290dae64c3430ba68fd6c38ea5299304537a6a38005f0",
+    "resolver:strategist": "0x6100377b7706e91fbb5c29745d59b52f613334af8d271a2362c0068c325df858",
+    "resolver:risk": "0x71fa1df150751ffe103a2759e68357fd2cd253494828a2879a0e73f5bf001eae",
+    "resolver:mm": "0x93b7bc6c1a977255ef9e317f8c03eec1037a7bca133bcd211856eee90b923042",
+    "registry:fleet": "0xebbdf22aacfe0fdf6d98b22006a14011a7f5e5a327493f5109a8c4d5d2dca2aa",
+    "mockusdc:mint": "0xc0f35bdf71536b2b8d46c75b322aa44c55c39b0333109035849646e000dd5999",
+    "mockusdc:approve": "0x01681b0779efc010467b6c022bce191962361b11e7699ecf298656715baf248e",
+    "commit:pqmarkets": "0x751cc21957248506997f92317480083d5364400d70cd3a3fc06406615798910c",
+    "register:pqmarkets.eth": "0xc8bfe4089f8004ac35117cb314cd0f4f891ea823dbc6ac4a1d623e05a98941ed",
+    "records:scout:mxbkmc2k": "0x8f826a36669cef069f110817a926554ffbb297aaa2baaeaa7cbf5876e9c4ae43",
+    "records:strategist:mxbkmy9w": "0x5c6baf46a664ff3c45b63da79b649ec54048d70d356d38b3ed1818cfa8a98028",
+    "records:risk:mxbkn7j8": "0xb9950321fb9b1b6c09cfeaa396bd2cf9e4bbc03e570d085e62f519d5a92a176a",
+    "records:mm:mxbkngy7": "0x351280a12c1fdc8c362bc709ec4f5b278bf2e3027ccfcf908c344b10a9ce503d",
+    "resolver:lookalike": "0x6139c3f58e7830726794d16c97823e5207d627320e6066612868f0ee4ff92b12",
+    "commit:pqrnarkets": "0x1585a03096a6ace303e98c94fdd398659ba1c324b5b489a169c26f2bdb5c2780",
+    "register:pqrnarkets.eth": "0xd123c11ed47705272a278384bc06a03d4cc02b7870a0c362197fbc2b0d321323",
+    "resolver:impostor": "0x7663852a61c75b07f3debc49f4fbac2d322c412e4be35aa00d41f348a59f0fad",
+    "commit:pqmarkets-mm": "0x4f2aa9d3ef519c859142fb11cd07f68f6ad99b8844e1a446c4508dcd6e8da88d",
+    "register:pqmarkets-mm.eth": "0x490037fdbf5ab83d63df8ff07c74aed16f59a44bdfaafa8b7790fb271d203e59",
+    "approve-migrator:pqmarkets-mm": "0x4bd34baf3f600fdb297fd954eeca3fd972abcf701ed04473bc649b5562f0168a",
+    "migrate:pqmarkets-mm.eth": "0x7113729123a2e807850d2e8de68ea11b9517382ee97ce2a95a893c411ee0b5ad",
+    "revoke-migrator:pqmarkets-mm": "0xef01f44cfed6f4bca7bd18c3626a61264a73bbc70d8890bec804e723a19b8d9d"
+  }
+}

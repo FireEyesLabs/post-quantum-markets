@@ -23,6 +23,7 @@ import {
   SIGNATURE_FORMAT,
   SIGNING_REQUEST_FORMAT,
   signerKeyFor,
+  type EvmDeployment,
   type NetworkConfig,
   type SignatureResponse,
   type SigningRequest,
@@ -141,8 +142,9 @@ export function signRequest(
   configs: readonly NetworkConfig[],
   keyFile: KeyFile,
   secretKey: Uint8Array,
+  evmDeployments: readonly EvmDeployment[] = [],
 ): SignatureResponse {
-  const review = reviewRequest(request, configs);
+  const review = reviewRequest(request, configs, evmDeployments);
   if (review.problems.length > 0)
     throw new KeyFileError(`Refusing to sign: ${review.problems.join(" ")}`);
   const needed = signerKeyFor(request.action);

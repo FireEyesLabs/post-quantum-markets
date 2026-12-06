@@ -1,10 +1,12 @@
 /** DOM wiring for the offline signing page. All logic lives in `core.ts` and `keyfile.ts`. */
 import {
+  parseEvmDeployment,
   parseNetworkConfig,
   reviewRequest,
   signingRequestSchema,
   type SigningRequest,
 } from "@pqm/shared";
+import ensSepolia from "@pqm/shared/config/ens-sepolia.json" with { type: "json" };
 import testnet from "@pqm/shared/config/testnet.json" with { type: "json" };
 
 import {
@@ -16,6 +18,8 @@ import {
 import { decryptKeyFile, KeyFileError, parseKeyFile, type KeyFile } from "./keyfile.js";
 
 const CONFIGS = [parseNetworkConfig(testnet)];
+/** The ENS fleet on Sepolia, whose name the operator's key controls (D-49). */
+const EVM = [parseEvmDeployment(ensSepolia)];
 
 function el(id: string): HTMLElement {
   const node = document.getElementById(id);
@@ -89,7 +93,7 @@ input("sign-request").addEventListener("change", (event) => {
       const text = await readFile(event.target as HTMLInputElement);
       if (text === undefined) return;
       request = signingRequestSchema.parse(JSON.parse(text));
-      const review = reviewRequest(request, CONFIGS);
+      const review = reviewRequest(request, CONFIGS, EVM);
       const summary = document.createElement("div");
       summary.className = "summary";
       summary.textContent = review.summary;
@@ -141,7 +145,7 @@ el("sign-go").addEventListener("click", () => {
     await nextFrame();
     try {
       const secret = decryptKeyFile(signKey, input("sign-pass").value);
-      const response = signRequest(request, CONFIGS, signKey, secret);
+      const response = signRequest(request, CONFIGS, signKey, secret, EVM);
       secret.fill(0);
       save(`${request.id}.signature.json`, response);
       setStatus(
@@ -187,7 +191,7 @@ el("reg-go").addEventListener("click", () => {
       const backup = parseKeyFile(backupText);
       const registration = registrationRequest(config, primary, backup);
       const secret = decryptKeyFile(primary, input("reg-pass").value);
-      const response = signRequest(registration, CONFIGS, primary, secret);
+      const response = signRequest(registration, CONFIGS, primary, secret, EVM);
       secret.fill(0);
       const name = `pqm-registration-${config.network}.json`;
       save(name, registrationBundle(registration, response, primary, backup));
