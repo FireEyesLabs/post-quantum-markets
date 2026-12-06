@@ -17,6 +17,7 @@
     "@pqm/pq": "workspace:*",
     "@pqm/shared": "workspace:*",
     "@pqm/strategy": "workspace:*",
-    "viem": "2.58.10"
+    "viem": "2.58.10",
+    "zod": "4.6.7"
   }
 }
