@@ -72,6 +72,8 @@ contract QuantumSafeCheck {
     ) public view returns (bool safe, string memory reason) {
         if (labels.length == 0) revert InvalidName();
         for (uint256 i = 1; i < candidates.length; ++i) {
+            // Strict order rules out duplicates, which could pad a role count.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if (candidates[i] <= candidates[i - 1]) revert CandidatesNotSorted();
         }
         IENSv2Registry registry = ETH_REGISTRY;
@@ -81,6 +83,8 @@ contract QuantumSafeCheck {
             reason = _checkLevel(registry, label, i == 1, candidates, recordKeys);
             if (bytes(reason).length != 0) return (false, reason);
             if (i > 1) {
+                // Walking down the name is a chain of calls by nature.
+                // forge-lint: disable-next-line(calls-loop)
                 registry = registry.getSubregistry(label);
                 if (address(registry) == address(0)) {
                     return (false, string.concat("no subregistry: ", label));
@@ -103,8 +107,10 @@ contract QuantumSafeCheck {
         if (registry != ETH_REGISTRY && !_holdersArePQ(registry, 0, candidates, CONTROL_MASK)) {
             return string.concat("registry root roles above ", label);
         }
+        // forge-lint: disable-next-line(calls-loop)
         address owner = registry.getOwner(id);
         if (owner == address(0)) return string.concat("no owner: ", label);
+        // forge-lint: disable-next-line(calls-loop)
         if (!FACTORY.isAccount(owner)) return string.concat("owner not PQ: ", label);
         if (!_holdersArePQ(registry, id, candidates, CONTROL_MASK)) {
             return string.concat("name roles: ", label);
@@ -116,6 +122,7 @@ contract QuantumSafeCheck {
                 return string.concat("operator not PQ: ", label);
             }
         }
+        // forge-lint: disable-next-line(calls-loop)
         address resolver = registry.getResolver(label);
         if (resolver == address(0)) return leaf ? "leaf has no resolver" : "";
         if (!_holdersArePQ(IEACView(resolver), 0, candidates, ALL_MASK)) {
@@ -138,6 +145,7 @@ contract QuantumSafeCheck {
         address[] calldata candidates,
         uint256 mask
     ) private view returns (bool) {
+        // forge-lint: disable-next-line(calls-loop)
         uint256 onChain = eac.roleCount(resource);
         uint256[] memory held = new uint256[](candidates.length);
         for (uint256 c = 0; c < candidates.length; ++c) {
@@ -149,7 +157,7 @@ contract QuantumSafeCheck {
         for (uint256 slot = 0; slot < 64; ++slot) {
             if ((mask >> (slot * 4)) & 1 == 0) continue;
             uint256 expected = (onChain >> (slot * 4)) & 0xF;
-            uint256 listed;
+            uint256 listed = 0;
             for (uint256 c = 0; c < candidates.length; ++c) {
                 if ((held[c] >> (slot * 4)) & 1 == 1) ++listed;
             }
