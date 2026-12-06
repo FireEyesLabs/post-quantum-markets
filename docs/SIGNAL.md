@@ -2,7 +2,7 @@
 
 The agent sells its current view of the HBAR/USDC market over [x402](https://x402.org). Any HTTP client that can pay on Hedera can buy it: no account, no API key, no sign-up. Each call costs **0.01 USDC** or **0.1 HBAR** and is settled on Hedera to the agent's own account.
 
-The signal is what the agent itself trades on, from the same Brain run (`docs/DECISIONS.md` D-43). It is a testnet service today.
+The signal is what the agent itself trades on, from the same Brain run (`docs/DECISIONS.md` D-43). It is a testnet service today, at `https://pqm-agent.jayden-3af.workers.dev`.
 
 ## One line
 
@@ -24,7 +24,7 @@ const signal = await (
 ).json();
 ```
 
-`HOST` is the agent's address, `ACCOUNT_ID` your Hedera testnet account (`0.0.N`), and `KEY` its ECDSA private key. Your account needs a few cents of testnet USDC (`0.0.429274`, from [faucet.circle.com](https://faucet.circle.com)). The facilitator pays the transaction fee.
+`HOST` is the agent's address, `https://pqm-agent.jayden-3af.workers.dev`; `ACCOUNT_ID` your Hedera testnet account (`0.0.N`), and `KEY` its ECDSA private key. Your account needs a few cents of testnet USDC (`0.0.429274`, from [faucet.circle.com](https://faucet.circle.com)). The facilitator pays the transaction fee.
 
 To pay in HBAR instead, allow HBAR in the client's spend controls. It is not one of x402's default assets:
 

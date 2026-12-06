@@ -16,6 +16,35 @@ Every contract is verified on Sourcify with an **exact match**: both creation an
 
 Gas used: 51.0M in total, at about 0.0505 gwei, for 0.00258 ETH.
 
+### ENS fleet (D-48, D-49)
+
+Deployed on 2026-12-06 by the same deployer with `tools/ops/src/ens-fleet.ts`. The full state, including every transaction, is in [`ens-sepolia.json`](../packages/shared/config/ens-sepolia.json). Names and records are described in [ENS.md](ENS.md).
+
+| Contract                                    | Address                                                                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `PQAccountFactory`                          | [`0xf9a764cca705851d4486213b80425461320f6b72`](https://sepolia.etherscan.io/address/0xf9a764cca705851d4486213b80425461320f6b72) |
+| `QuantumSafeCheck`                          | [`0xf4eb241806a2f659fe4e3f9fd00dabe1837f0f36`](https://sepolia.etherscan.io/address/0xf4eb241806a2f659fe4e3f9fd00dabe1837f0f36) |
+| `PQNameMigrator`                            | [`0x4c994cdbdc3d70f233d845549d38c8533353b5bd`](https://sepolia.etherscan.io/address/0x4c994cdbdc3d70f233d845549d38c8533353b5bd) |
+| Operator `PQAccount` (owns `pqmarkets.eth`) | [`0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F`](https://sepolia.etherscan.io/address/0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F) |
+| Fleet `UserRegistry`                        | [`0x1E85c15310e0fBdEd061eB13A13193066A00aF51`](https://sepolia.etherscan.io/address/0x1E85c15310e0fBdEd061eB13A13193066A00aF51) |
+| Fleet `PermissionedResolver`                | [`0xCec01E3E413D0B222F5e2f4035726FC77CE5147a`](https://sepolia.etherscan.io/address/0xCec01E3E413D0B222F5e2f4035726FC77CE5147a) |
+| `scout` `PQAccount`                         | [`0x36B57Eacf466e0335Bb6aFa51894dF4b77256a47`](https://sepolia.etherscan.io/address/0x36B57Eacf466e0335Bb6aFa51894dF4b77256a47) |
+| `scout` `PermissionedResolver`              | [`0x8d6a9aAf732E2bB89B75E23B4778fCf94aE24b05`](https://sepolia.etherscan.io/address/0x8d6a9aAf732E2bB89B75E23B4778fCf94aE24b05) |
+| `strategist` `PQAccount`                    | [`0xf89a04Bd29f30E7aCf72Bdb3C16D3DA5EC4203d4`](https://sepolia.etherscan.io/address/0xf89a04Bd29f30E7aCf72Bdb3C16D3DA5EC4203d4) |
+| `strategist` `PermissionedResolver`         | [`0xcBAE9cb0744846F906381a20bC6B14F9a4983164`](https://sepolia.etherscan.io/address/0xcBAE9cb0744846F906381a20bC6B14F9a4983164) |
+| `risk` `PQAccount`                          | [`0x58Dfb8Cf39535EB45770Bd6EBA44F2842999223d`](https://sepolia.etherscan.io/address/0x58Dfb8Cf39535EB45770Bd6EBA44F2842999223d) |
+| `risk` `PermissionedResolver`               | [`0xD3A1F4c003b2041aD5A1D51587Eb8F1cCe5B6af6`](https://sepolia.etherscan.io/address/0xD3A1F4c003b2041aD5A1D51587Eb8F1cCe5B6af6) |
+| `mm` `PQAccount`                            | [`0x391e9BC6C167Ec8E30683399dA75a1E677099f37`](https://sepolia.etherscan.io/address/0x391e9BC6C167Ec8E30683399dA75a1E677099f37) |
+| `mm` `PermissionedResolver`                 | [`0x97c55D1101119424381829C2407885F60D3Dd489`](https://sepolia.etherscan.io/address/0x97c55D1101119424381829C2407885F60D3Dd489) |
+
+The operator account is a deterministic address (`PQAccountFactory.predict` for the operator's subject). `pqmarkets.eth` was registered straight to it. The account itself is created when the operator registers its key on Sepolia and approves the agent names (OPERATOR_TODO §2).
+
+Agent ERC-8004 entries in the identity registry `0x8004A818BFB912233c491871b3d84c89A494BD9e`: scout 11983, strategist 11984, risk 11985, mm 11986.
+
+**Retired, hold no power.** A first run derived the fleet's key from the agent seed. It was stopped before that key received the name, and its contracts are not attached to any name: account `0x9bDa28E76a5Bcab63157dDE81A391D5Ed77C5EeA`, resolver `0xED41d3476F0136b5f4a6504f8c72aD60C898922C`, registry `0x71b89c316c31b1A7a7c4fA5435f96fb54Bb283F8`.
+
+**Gas.** Creating a `PQAccount` costs about 8.7M gas on Sepolia but about 1.2M in Foundry tests. Sepolia prices deployed code at 1,530 gas per byte under EIP-8037; Foundry's EVM still uses 200 (D-50).
+
 ## Unichain Sepolia (chain 1301)
 
 | Contract          | Address                                                                                                                   | Deployment transaction                                                                                             |

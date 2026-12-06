@@ -83,3 +83,23 @@ The agent's float is close to its 10 HBAR top-up threshold. The top-up request w
 | Agent `0.0.11743476`        | 10.84 HBAR, 2.26 WHBAR, position #552 |
 | `PQTreasury` `0.0.11757441` | 5 HBAR                                |
 | Deployer `0.0.11743404`     | 23.81 HBAR, 0.43 USDC                 |
+
+## M5 — Quantum-safe agent names (ENSv2, Sepolia)
+
+**Done, apart from one operator signing session.**
+
+- **Names (D-48, D-49, `docs/ENS.md`).** `pqmarkets.eth` is registered on ENSv2 on Sepolia for one year. `scout`, `strategist`, `risk` and `mm` each have a `PQAccount`, their own resolver and an ERC-8004 identity entry (11983–11986).
+- **Custody.** `pqmarkets.eth` belongs to the operator's `PQAccount`, controlled by the operator's offline Falcon key. It was registered straight to that account's deterministic address. The agents' seed-derived keys can only edit their own records. A first run that would have given the root to a seed-derived key was stopped before it did; those contracts are listed as retired and hold no power.
+- **Records.** ENSIP-25 (identity registry link), ENSIP-26 (context and endpoints, including the x402 signal), ENSIP-28 (the agent's Hedera account, with signed consent), the payee and accepted assets, and a Falcon-512 signature over them that anyone can check with one `eth_call`.
+- **Contracts.** `QuantumSafeCheck` checks that every level of a name is held by post-quantum accounts. `PQNameMigrator` moves any `.eth` name into a `PQAccount` with both the old and the new key's consent. 103 Foundry tests pass.
+- **Pay by name (`@pqm/ens`, `pay-by-name.ts`, the `/ens` page).** A client refuses to pay unless the name is quantum-safe, its records are signed, its key record matches the authorizer, and its key matches the one pinned on first use.
+  - `pqrnarkets.eth` (lookalike) is refused: it is not quantum-safe.
+  - `pqmarkets-mm.eth` (an impostor moved into a `PQAccount`) is quantum-safe but refused: its copied signature does not verify.
+  - `mm.pqmarkets.eth` resolves only after the operator signs (below).
+- **The operator's tool** reviews Sepolia requests too. It decodes every call of an account batch and refuses anything except linking the fleet registry and registering a known agent's name to its known account and resolver, with no roles.
+- **Hostname (D-46).** `agent.publicUrl` is the single source for every endpoint record, the x402 endpoint, the HOL profile (updated, profile topic `0.0.11759265`), README links and the demo link. A test fails if a document names another `workers.dev` host. Bazaar discovery is on.
+- **Seed backup.** `AGENT_PQ_SEED` is a Worker secret. Recovery is in SECURITY.md.
+- **Gas (D-50).** A `PQAccount` costs about 8.7M gas on Sepolia against 1.2M in Foundry, because Sepolia prices code at 1,530 gas per byte (EIP-8037). The whole ENS deployment cost about 0.0002 Sepolia ETH.
+- **Fixed during the run.** `PermissionedResolver` answers only through `resolve(name, data)`. The deployment script read records with `text()` and quietly got nothing back, so reruns rewrote every record. It now reads through `resolve`.
+
+**Waiting for the operator.** Two queued Sepolia requests (`OPERATOR_TODO.md` §2): register the operator's existing keys with `PQAuthorizer` on Sepolia, and one batch that links the fleet registry and registers the four agent names. After signing, `ens-fleet.ts` relays them and `mm.pqmarkets.eth` passes every check.

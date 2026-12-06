@@ -11,23 +11,27 @@ Everything that needs the operator, in one place. The agent and the build contin
 
 ## 2. Signing session (Falcon key)
 
-No requests are queued yet. Once the HBAR above arrives, the deployer will fund `PQTreasury` and the agent will queue its release requests with consecutive nonces (D-41). They will appear on the operator page, oldest first, ready to be signed in one session with the offline signing tool. Upload them in the order shown.
+Sign everything below in one session with the offline signing tool (`tools/operator-signer/dist/operator-signer.html`), then upload each signature file on the operator page (`/operator`), in the order shown there.
+
+| Queued on  | Request                 | Network          | What it does                                                                                                                                                                                         | Blocks                                                                                                                                        |
+| ---------- | ----------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-06 | `ens-operator-register` | Ethereum Sepolia | Registers your existing Falcon and ML-DSA keys with `PQAuthorizer` on Sepolia (a proof that you hold the Falcon key, nonce 0). No new keys                                                           | Your control of `pqmarkets.eth`: the name is already registered to your account's address, which becomes usable once your keys are registered |
+| 2026-12-06 | `ens-fleet-subnames`    | Ethereum Sepolia | From your account (nonce 1): links the fleet registry to `pqmarkets.eth` and registers `scout`, `strategist`, `risk` and `mm` to their agents' accounts, each with its own resolver and **no roles** | The agent names resolving, and the live pay-by-name demo                                                                                      |
+
+The tool decodes both and refuses anything else; check that it reads "roles: none" for every agent name. After you upload them, I relay both to Sepolia (the deployer pays the gas) and create your account.
+
+Treasury top-ups will join this list once the testnet HBAR above arrives (consecutive nonces, D-41).
 
 ## 3. Decisions
 
-- **Worker address (now blocks discovery of the paid signal).** The Worker's `workers.dev` address includes the Cloudflare account's subdomain, which contains a personal name. Either rename the subdomain in the Cloudflare dashboard (Workers & Pages → Settings) or attach a custom domain, and tell me the new hostname. Until then:
-  - the signal endpoint declares no x402 Bazaar metadata, so facilitators do not list it (D-46);
-  - the agent's HOL registry profile does not name the endpoint;
-  - the Discord post below cannot be sent.
-
-  Once I have the hostname, I switch discovery on and update the agent's profile myself (agent actions under the agent's identity). Nothing in the repository uses the current address.
+None open.
 
 ## 4. Public actions waiting for approval
 
 These would appear under the maintainer's name. Each is drafted here or will be drafted before it is needed.
 
 - **Make the repository public.** At the end of M8, after the final review.
-- **Discord post announcing the x402 signal endpoint.** Draft below. Needs the hostname decision above. Suggested channel: the hackathon's Hedera or x402 channel.
+- **Discord post announcing the x402 signal endpoint.** Draft below. Send it once the repository is public, since it links to the docs. Suggested channel: the hackathon's Hedera or x402 channel.
 
   > **A market signal you can buy with one HTTP call, settled on Hedera**
   >
@@ -35,7 +39,7 @@ These would appear under the maintainer's name. Each is drafted here or will be 
   >
   > - 0.01 USDC or 0.1 HBAR a call, paid to the agent's own account, settled by Blocky402 (the facilitator pays the fee)
   > - No account or API key. Any x402 client works: one line with `@x402/fetch` and `@x402/hedera`
-  > - Free description at `GET <host>/signal`, paid data at `GET <host>/signal/HBAR-USDC`
+  > - Free description at `GET https://pqm-agent.jayden-3af.workers.dev/signal`, paid data at `GET https://pqm-agent.jayden-3af.workers.dev/signal/HBAR-USDC`
   > - Every decision behind the signal is on a public HCS topic, hash-chained and signed with ML-DSA-44, so you can check it against what the agent did
   >
   > Docs and a client example: <repository link>/blob/main/docs/SIGNAL.md
@@ -46,6 +50,9 @@ These would appear under the maintainer's name. Each is drafted here or will be 
 - **Upstream pull requests.** Fix PRs were offered on [hiero-ledger/hiero-sdk-js#4856](https://github.com/hiero-ledger/hiero-sdk-js/issues/4856) and [ZKNoxHQ/ETHDILITHIUM#41](https://github.com/ZKNoxHQ/ETHDILITHIUM/issues/41). If either maintainer accepts, the PR will be drafted here first.
 
 ## Done
+
+- 2026-12-06: Hostname decided: the `workers.dev` address is public. It is set once as `agent.publicUrl` (D-46); discovery is on and the ENS endpoint records use it.
+- 2026-12-06: `AGENT_PQ_SEED` stored as a Worker secret (SECURITY.md, "ENS names").
 
 - 2026-12-06: Paid inputs proven on testnet: the agent bought a model opinion over x402 (forced, labelled) and sold one signal to the deployer (labelled as a test).
 
