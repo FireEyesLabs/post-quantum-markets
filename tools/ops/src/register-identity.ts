@@ -8,6 +8,9 @@
  * inscription service (D-38). Paid by the agent account. The profile is then read back through
  * the standards SDK, which resolves it the way other HCS-11 readers do.
  *
+ * Rerunning it publishes a new profile file and points the account memo at it (HCS-1 files are
+ * immutable), for example after `agent.publicUrl` changes.
+ *
  * Usage: pnpm --filter @pqm/ops exec tsx src/register-identity.ts
  */
 import { createHash } from "node:crypto";
@@ -68,6 +71,15 @@ const profile: AIAgentProfile = {
     checkpointScheme: "ML-DSA-44",
     treasury: config.contracts.treasury,
     authorizer: config.contracts.authorizer,
+    // Endpoints derive from the one configured hostname (D-46).
+    ...(config.agent.publicUrl === null
+      ? {}
+      : {
+          website: `${config.agent.publicUrl}/ens?name=mm.pqmarkets.eth`,
+          x402Signal: `${config.agent.publicUrl}/signal/HBAR-USDC`,
+          x402SignalInfo: `${config.agent.publicUrl}/signal`,
+        }),
+    ensName: "mm.pqmarkets.eth",
   },
   aiAgent: { type: AIAgentType.AUTONOMOUS, capabilities, model: "rule-based" },
 };

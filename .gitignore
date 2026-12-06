@@ -58,3 +58,6 @@ contracts/broadcast/**/run-[0-9]*.json
 
 # Local range-manager memory (ops tool)
 tools/ops/.lp-memory.json
+
+# Pay-by-name trust-on-first-use pins (local)
+tools/ops/.ens-pins.json

@@ -12,6 +12,7 @@
     "@hashgraphonline/standards-sdk": "0.1.192",
     "@hiero-ledger/sdk": "2.91.0",
     "@pqm/data": "workspace:*",
+    "@pqm/ens": "workspace:*",
     "@pqm/hedera": "workspace:*",
     "@pqm/pq": "workspace:*",
     "@pqm/shared": "workspace:*",

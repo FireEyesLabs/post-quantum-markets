@@ -13,6 +13,7 @@ const NAMES = [
   "ADMIN_TOKEN",
   "CAPITAL_CAP_USD",
   "BUILDER_ACCOUNTS",
+  "AGENT_PQ_SEED",
 ];
 const all = readEnvFile(AGENT_DEV_VARS);
 const secrets = Object.fromEntries(
