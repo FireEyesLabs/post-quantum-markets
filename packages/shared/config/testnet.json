@@ -58,7 +58,7 @@
     "fee": 1500
   },
   "lp": {
-    "enabled": false,
+    "enabled": true,
     "halfWidthTicks": 600,
     "maxDistanceTicks": 150,
     "staleMinSeconds": 600,
