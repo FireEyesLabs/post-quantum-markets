@@ -7,18 +7,9 @@ import type { HtmlEscapedString } from "hono/utils/html";
 
 import type { Alert } from "./alerts.js";
 import type { LoopStatus, StoredRequest } from "./market-maker-do.js";
+import { PAGE_CSS } from "./style.js";
 
-const STYLE = raw(`<style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1f; }
-  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
-  .card { border: 1px solid #d0d0d7; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-  .muted { color: #5b5b66; } .ok { color: #116329; } .bad { color: #a40e26; }
-  .alert { border-left: 4px solid #5b5b66; padding: 0.5rem 0.8rem; margin: 0.5rem 0; background: #f6f6f8; }
-  .alert.warning { border-color: #9a6700; } .alert.critical { border-color: #a40e26; }
-  .alert.resolved { opacity: 0.6; }
-  table { border-collapse: collapse; } td { padding: 0.15rem 1rem 0.15rem 0; vertical-align: top; }
-  code { font-size: 0.9em; word-break: break-all; } button { font: inherit; padding: 0.3rem 0.8rem; }
-</style>`);
+const STYLE = raw(`<style>${PAGE_CSS}</style>`);
 
 type Page = HtmlEscapedString | Promise<HtmlEscapedString>;
 

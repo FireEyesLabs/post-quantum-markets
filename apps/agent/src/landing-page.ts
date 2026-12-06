@@ -2,6 +2,7 @@
 import type { NetworkConfig } from "@pqm/shared";
 
 import type { LoopStatus } from "./market-maker-do.js";
+import { PAGE_CSS } from "./style.js";
 
 const REPO = "https://github.com/FireEyesLabs/post-quantum-markets";
 
@@ -27,15 +28,7 @@ export function landingPage(config: NetworkConfig, loop: LoopStatus | null): str
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Post-Quantum Markets</title>
-<style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1f; }
-  h1 { font-size: 1.4rem; margin-bottom: 0.2rem; }
-  h2 { font-size: 1.1rem; margin-top: 2rem; }
-  .muted { color: #5b5b66; }
-  table { border-collapse: collapse; }
-  th, td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; vertical-align: top; }
-  th { font-weight: 600; white-space: nowrap; }
-</style>
+<style>${PAGE_CSS}</style>
 </head>
 <body>
 <h1>Post-Quantum Markets</h1>
