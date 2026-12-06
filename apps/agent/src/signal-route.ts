@@ -72,17 +72,21 @@ export function signalRoutes(config: NetworkConfig) {
       mimeType: "application/json",
       serviceName: "Post-Quantum Markets signal",
       tags: ["hedera", "market-data", "defi", "liquidity"],
-      extensions: declareDiscoveryExtension({
-        pathParams: { pair: "HBAR-USDC" },
-        pathParamsSchema: {
-          type: "object",
-          properties: { pair: { type: "string", enum: [...SIGNAL_PAIRS] } },
-          required: ["pair"],
-        },
-        output: { example: EXAMPLE },
-      }),
+      extensions: config.signal.discoverable ? discovery() : {},
     },
   };
+}
+
+function discovery() {
+  return declareDiscoveryExtension({
+    pathParams: { pair: "HBAR-USDC" },
+    pathParamsSchema: {
+      type: "object",
+      properties: { pair: { type: "string", enum: [...SIGNAL_PAIRS] } },
+      required: ["pair"],
+    },
+    output: { example: EXAMPLE },
+  });
 }
 
 export interface Sale {
@@ -108,9 +112,8 @@ export function signalPayment(
   if (cached?.key === key) return cached.middleware;
   const server = new x402ResourceServer(
     new HTTPFacilitatorClient({ url: config.signal.facilitatorUrl }),
-  )
-    .register(config.brain.paid.network, new ExactHederaScheme())
-    .registerExtension(bazaarResourceServerExtension);
+  ).register(config.brain.paid.network, new ExactHederaScheme());
+  if (config.signal.discoverable) server.registerExtension(bazaarResourceServerExtension);
   server.onAfterSettle(async (context) => {
     const url = context.paymentPayload.resource?.url ?? "";
     const pair = /\/signal\/([^/?#]+)/.exec(url)?.[1] ?? "unknown";

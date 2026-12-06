@@ -166,6 +166,11 @@ export const networkConfigSchema = z.object({
     priceTinybar: decimalString,
     /** Signals are cached for this long; buyers within the window get the same view. */
     cacheSeconds: z.number().int().min(0),
+    /**
+     * Declare x402 Bazaar discovery metadata, so facilitators catalogue the endpoint publicly.
+     * Off until the Worker has a neutral public hostname (OPERATOR_TODO §3).
+     */
+    discoverable: z.boolean(),
   }),
   costs: z.object({
     /** Workers Paid plan, amortised per day, in USD (D-02). */

@@ -123,7 +123,8 @@
     "facilitatorUrl": "https://api.testnet.blocky402.com",
     "priceUsdcAtomic": "10000",
     "priceTinybar": "10000000",
-    "cacheSeconds": 60
+    "cacheSeconds": 60,
+    "discoverable": false
   },
   "costs": {
     "computeUsdPerDay": "0.1667"
