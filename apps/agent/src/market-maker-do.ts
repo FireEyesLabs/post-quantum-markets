@@ -102,6 +102,8 @@ export interface LoopStatus {
 interface StoredDirective {
   readonly directive: LpDirective;
   readonly at: number;
+  /** True once the range manager has reviewed the open position against this directive. */
+  readonly reviewed?: boolean;
 }
 
 /** What `/status` shows of the last Brain run. */
@@ -236,6 +238,9 @@ export class MarketMakerDO extends DurableObject<Env> {
         const topic = this.config.topics[event.role];
         if (topic !== null) await this.log(event.role, event.kind, event.data);
       }
+      if (directive.review === true && result.decision.kind !== "settling") {
+        await this.recordReview(directive, result);
+      }
       // A settling step proves nothing: after an error the manager waits before trying again.
       if (result.decision.kind !== "settling") await this.alerts.clear("lp-error");
     } catch (error) {
@@ -266,7 +271,47 @@ export class MarketMakerDO extends DurableObject<Env> {
         reason: `the Brain's view is ${String(age)} s old`,
       };
     }
-    return stored.directive;
+    return { ...stored.directive, review: stored.reviewed !== true };
+  }
+
+  /**
+   * Logs the Brain's review of the open position (once per Brain run) on the decisions topic:
+   * the inputs, the comparison, Risk's verdict and the transactions it led to.
+   */
+  private async recordReview(
+    directive: LpDirective,
+    result: Awaited<ReturnType<RangeManager["step"]>>,
+  ): Promise<void> {
+    const stored = await this.ctx.storage.get<StoredDirective>("lpDirective");
+    if (stored !== undefined) {
+      await this.ctx.storage.put<StoredDirective>("lpDirective", { ...stored, reviewed: true });
+    }
+    const { decision, snapshot, events } = result;
+    const position = snapshot.position;
+    await this.log("decisions", "brain.review", {
+      inputs: {
+        tick: snapshot.pool.tick,
+        position:
+          position === null
+            ? null
+            : {
+                tokenId: position.tokenId.toString(),
+                tickLower: position.tickLower,
+                tickUpper: position.tickUpper,
+                liquidity: position.liquidity.toString(),
+              },
+        directive: {
+          halfWidthTicks: directive.halfWidthTicks ?? null,
+          centreOffsetTicks: directive.centreOffsetTicks ?? null,
+          sizeFraction: directive.sizeFraction ?? null,
+        },
+      },
+      risk: { allowNew: directive.allowNew !== false, verdict: directive.reason ?? null },
+      decision: decision.kind,
+      rationale: "reason" in decision ? decision.reason : null,
+      range: "range" in decision ? decision.range : null,
+      txs: [...new Set(events.flatMap((e) => (typeof e.data.tx === "string" ? [e.data.tx] : [])))],
+    });
   }
 
   /** Keeps one pool tick a minute for four hours, for realised volatility. */

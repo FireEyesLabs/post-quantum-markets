@@ -102,6 +102,11 @@ export interface LpDirective {
   readonly allowNew?: boolean;
   /** Withdraw the open position now. */
   readonly closeNow?: boolean;
+  /**
+   * Review the open position against this directive's range once (after a Brain run), and
+   * replace it if it differs beyond the threshold. Ignored while Risk disallows new positions.
+   */
+  readonly review?: boolean;
   /** Why, for the ledger. */
   readonly reason?: string;
 }
@@ -312,6 +317,7 @@ export class RangeManager {
         hasToken0: (hbarIs0 ? budgets.hbar : budgets.other) > 0n,
         hasToken1: (hbarIs0 ? budgets.other : budgets.hbar) > 0n,
         halted: halted || directive.closeNow === true,
+        review: directive.review === true && directive.allowNew !== false,
       },
       policy,
       nowSeconds,

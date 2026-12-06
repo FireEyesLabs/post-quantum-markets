@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   chooseRange,
   decide,
+  reviewPosition,
   distanceToRange,
   isStale,
   getAmountsForLiquidity,
@@ -196,5 +197,42 @@ describe("planMint and planWithdraw", () => {
     expect(out.amount1).toBeLessThanOrEqual(plan.amount1Desired);
     const mins = planWithdraw(SQRT, { ...range, liquidity: plan.liquidity }, 100);
     expect(mins.amount0Min).toBe((out.amount0 * 9900n) / 10000n);
+  });
+});
+
+describe("Brain review of an open position", () => {
+  const now = 2_000_000_000;
+  it("keeps a position close to the range the Brain would choose", () => {
+    // Centred on TICK with the policy's width: nothing to change.
+    const chosen = decide({ ...base, hasToken0: true, hasToken1: true }, policy, now);
+    if (chosen.kind !== "open") throw new Error("expected open");
+    const state = { ...base, position: { ...chosen.range, liquidity: 10n ** 9n }, review: true };
+    const d = decide(state, policy, now);
+    expect(d.kind).toBe("hold");
+    expect(d.kind === "hold" && d.reason).toContain("keep");
+  });
+
+  it("replaces a position whose width differs beyond the threshold", () => {
+    const narrow = { tickLower: TICK - 90, tickUpper: TICK + 90, liquidity: 10n ** 9n };
+    const state = { ...base, position: narrow, review: true, hasToken0: true, hasToken1: true };
+    const d = decide(state, policy, now);
+    expect(d.kind).toBe("rebalance");
+    expect(d.kind === "rebalance" && d.reason).toContain("replace");
+    // Without a review request, an in-range position is simply held.
+    expect(decide({ ...state, review: false }, policy, now).kind).toBe("hold");
+  });
+
+  it("measures width and centre differences", () => {
+    const r = reviewPosition(
+      { tickLower: -1000, tickUpper: 1000 },
+      { tickLower: -500, tickUpper: 700 },
+      600,
+    );
+    expect(r).toMatchObject({
+      widthDiff: 400,
+      centreDiff: 100,
+      thresholdTicks: 150,
+      differs: true,
+    });
   });
 });

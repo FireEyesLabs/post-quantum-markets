@@ -54,6 +54,51 @@ export interface PolicyState {
   readonly hasToken1: boolean;
   /** Set by the risk checks; while true the agent only withdraws. */
   readonly halted: boolean;
+  /**
+   * Set once after each Brain run: compare the open position with the range the Brain would
+   * choose now, and replace it if they differ beyond `REVIEW_THRESHOLD` (`reviewPosition`).
+   */
+  readonly review?: boolean;
+}
+
+/** Share of the chosen half-width by which width or centre must differ to replace a position. */
+export const REVIEW_THRESHOLD = 0.25;
+
+export interface PositionReview {
+  readonly differs: boolean;
+  readonly current: { readonly halfWidth: number; readonly centre: number };
+  readonly chosen: { readonly halfWidth: number; readonly centre: number; readonly range: Range };
+  readonly widthDiff: number;
+  readonly centreDiff: number;
+  readonly thresholdTicks: number;
+  readonly reason: string;
+}
+
+/**
+ * Compares an open position with the range the Brain would choose now (`chosen`, from
+ * `chooseRange` with the Brain's width and centre offset). It differs when the half-width or
+ * the centre is off by more than `REVIEW_THRESHOLD` of the chosen half-width.
+ */
+export function reviewPosition(
+  position: Range,
+  chosen: Range,
+  halfWidthTicks: number,
+): PositionReview {
+  const half = (r: Range): number => (r.tickUpper - r.tickLower) / 2;
+  const centre = (r: Range): number => (r.tickUpper + r.tickLower) / 2;
+  const widthDiff = Math.abs(half(position) - half(chosen));
+  const centreDiff = Math.abs(centre(position) - centre(chosen));
+  const thresholdTicks = Math.round(halfWidthTicks * REVIEW_THRESHOLD);
+  const differs = widthDiff > thresholdTicks || centreDiff > thresholdTicks;
+  return {
+    differs,
+    current: { halfWidth: half(position), centre: centre(position) },
+    chosen: { halfWidth: half(chosen), centre: centre(chosen), range: chosen },
+    widthDiff,
+    centreDiff,
+    thresholdTicks,
+    reason: `Brain review: half-width ${String(half(position))} vs ${String(half(chosen))}, centre ${String(centre(position))} vs ${String(centre(chosen))} (threshold ${String(thresholdTicks)} ticks): ${differs ? "replace" : "keep"}`,
+  };
 }
 
 export type Decision =
@@ -140,7 +185,28 @@ export function decide(state: PolicyState, policy: RangePolicy, now: number): De
       ? { kind: "hold", reason: "no inventory to provide" }
       : { kind: "open", range: next.range, shape: next.shape };
   }
-  if (inRange(position, state.tick)) return { kind: "hold", reason: "in range" };
+  if (inRange(position, state.tick)) {
+    if (state.review !== true) return { kind: "hold", reason: "in range" };
+    const sides = positionSides(position, state.tick);
+    const chosen = chooseRange(
+      state.tick,
+      state.tickSpacing,
+      policy.halfWidthTicks,
+      state.hasToken0 || sides.token0,
+      state.hasToken1 || sides.token1,
+      policy.centreOffsetTicks,
+    );
+    if (chosen === null) return { kind: "hold", reason: "in range; Brain review: no inventory" };
+    const review = reviewPosition(position, chosen.range, policy.halfWidthTicks);
+    if (!review.differs) return { kind: "hold", reason: `in range; ${review.reason}` };
+    if (state.lastRebalanceAt !== null && now - state.lastRebalanceAt < policy.cooldownSeconds) {
+      return { kind: "hold", reason: `in range; ${review.reason}, but in cooldown` };
+    }
+    if (state.rebalancesToday >= policy.maxRebalancesPerDay) {
+      return { kind: "hold", reason: `in range; ${review.reason}, but daily limit reached` };
+    }
+    return { kind: "rebalance", range: chosen.range, shape: chosen.shape, reason: review.reason };
+  }
   if (!isStale(position, state.tick, policy)) return { kind: "hold", reason: "near range" };
   if (state.staleSince === null || now - state.staleSince < policy.staleMinSeconds) {
     return { kind: "hold", reason: "stale, waiting" };
