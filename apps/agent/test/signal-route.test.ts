@@ -24,15 +24,16 @@ describe("signalRoutes", () => {
         maxTimeoutSeconds: 120,
       },
     ]);
-    expect(route.extensions).toEqual({});
+    // The testnet endpoint is listed for discovery (D-46).
+    expect(Object.keys(route.extensions)).toEqual(["bazaar"]);
   });
 
-  it("declares Bazaar discovery only when the endpoint is discoverable", () => {
+  it("declares no Bazaar discovery when the endpoint is not discoverable", () => {
     const config = parseNetworkConfig({
       ...testnet,
-      signal: { ...testnet.signal, discoverable: true },
+      signal: { ...testnet.signal, discoverable: false },
     });
     const route = signalRoutes(config)["GET /signal/:pair"];
-    expect(Object.keys(route.extensions)).toEqual(["bazaar"]);
+    expect(route.extensions).toEqual({});
   });
 });

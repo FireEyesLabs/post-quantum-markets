@@ -46,8 +46,12 @@ import {
 } from "./brain.js";
 import { loadConfig, requireSecret, type Env } from "./env.js";
 
-/** `expired`: the operator's nonce moved past the request's, so its signature can never be used. */
-export type RequestStatus = "pending" | "submitted" | "failed" | "expired";
+/**
+ * `expired`: the operator's nonce moved past the request's, so its signature can never be used.
+ * `signed`: a request for another chain (the ENS fleet on Sepolia, D-49) whose signature is
+ * stored until the builder's tooling relays it; the Worker holds no gas on that chain.
+ */
+export type RequestStatus = "pending" | "signed" | "submitted" | "failed" | "expired";
 
 export interface StoredRequest {
   /** The request as JSON text, exactly as the operator downloads it. */
@@ -56,6 +60,8 @@ export interface StoredRequest {
   readonly createdAt: string;
   readonly txHash?: string;
   readonly error?: string;
+  /** The operator's signature file, for requests relayed outside the Worker. */
+  readonly signature?: string;
 }
 
 export interface LpStatus {
@@ -499,6 +505,7 @@ export class MarketMakerDO extends DurableObject<Env> {
     const state = await readTreasuryState(this.mirror, this.config);
     for (const { id, request } of pending) {
       const parsed = signingRequestSchema.parse(JSON.parse(request.json));
+      if (parsed.network !== this.config.network) continue;
       if (parsed.nonce < state.nonce) {
         await this.ctx.storage.put<StoredRequest>(`${REQUEST_PREFIX}${id}`, {
           ...request,
@@ -532,9 +539,10 @@ export class MarketMakerDO extends DurableObject<Env> {
     const id = `topup-${Date.now().toString(36)}`;
     // Requests queue: each takes the next unused nonce, so the operator can sign several in one
     // session. They must then be submitted in nonce order (D-41).
-    const queued = (await this.pendingRequests()).map(
-      (r) => signingRequestSchema.parse(JSON.parse(r.request.json)).nonce,
-    );
+    const queued = (await this.pendingRequests())
+      .map((r) => signingRequestSchema.parse(JSON.parse(r.request.json)))
+      .filter((r) => r.network === this.config.network)
+      .map((r) => r.nonce);
     const nonce = queued.reduce((n, q) => (q >= n ? q + 1n : n), state.nonce);
     const request = buildReleaseRequest(this.config, { ...state, nonce }, amount, id, new Date());
     const stored: StoredRequest = {
@@ -587,7 +595,7 @@ export class MarketMakerDO extends DurableObject<Env> {
   async submitSignature(
     id: string,
     responseJson: string,
-  ): Promise<{ txHash: Hex; gasUsed: string }> {
+  ): Promise<{ txHash: Hex | null; gasUsed: string | null; network: string }> {
     const stored = await this.getRequest(id);
     if (stored === undefined) throw new SignatureRejectedError(`unknown request ${id}`);
     if (stored.status !== "pending")
@@ -603,6 +611,16 @@ export class MarketMakerDO extends DurableObject<Env> {
       throw new SignatureRejectedError("signature is for another request");
     if (response.digest !== requestDigest(request)) {
       throw new SignatureRejectedError("signature covers a different digest than this request");
+    }
+    if (request.network !== this.config.network) {
+      // Relayed by the builder's tooling, which simulates it on that chain first.
+      await this.ctx.storage.put<StoredRequest>(`${REQUEST_PREFIX}${id}`, {
+        ...stored,
+        status: "signed",
+        signature: responseJson,
+      });
+      await this.alerts.clear(`request-${id}`);
+      return { txHash: null, gasUsed: null, network: request.network };
     }
 
     const account = this.account();
@@ -644,7 +662,50 @@ export class MarketMakerDO extends DurableObject<Env> {
         tx: result.hash,
       });
     }
-    return { txHash: result.hash, gasUsed: result.gasUsed.toString() };
+    return { txHash: result.hash, gasUsed: result.gasUsed.toString(), network: request.network };
+  }
+
+  /**
+   * Queues a request built outside the Worker (the ENS fleet on Sepolia, D-49). It must parse
+   * and pass the same review the operator's tool applies.
+   */
+  async queueExternalRequest(
+    json: string,
+    problems: readonly string[],
+    summary: string,
+  ): Promise<string> {
+    const request = signingRequestSchema.parse(JSON.parse(json));
+    if (request.network === this.config.network) {
+      throw new SignatureRejectedError("requests for this network are created by the agent itself");
+    }
+    if (problems.length > 0)
+      throw new SignatureRejectedError(`request rejected: ${problems.join(" ")}`);
+    const existing = await this.getRequest(request.id);
+    if (existing !== undefined) return request.id;
+    await this.ctx.storage.put<StoredRequest>(`${REQUEST_PREFIX}${request.id}`, {
+      json: serializeRequest(request),
+      status: "pending",
+      createdAt: request.createdAt,
+    });
+    await this.alerts.raise(
+      `request-${request.id}`,
+      "info",
+      `${summary} (${request.id}). Download it below and sign it.`,
+    );
+    return request.id;
+  }
+
+  /** Records the outcome of a request relayed outside the Worker. */
+  async markRelayed(id: string, txHash: string, ok: boolean): Promise<void> {
+    const stored = await this.getRequest(id);
+    if (stored?.status !== "signed")
+      throw new SignatureRejectedError(`request ${id} is not signed`);
+    await this.ctx.storage.put<StoredRequest>(`${REQUEST_PREFIX}${id}`, {
+      ...stored,
+      status: ok ? "submitted" : "failed",
+      txHash,
+      ...(ok ? {} : { error: "transaction reverted" }),
+    });
   }
 
   /** HBAR charged for an EVM transaction, from the mirror node; null if not found in time. */

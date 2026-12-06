@@ -140,7 +140,8 @@ export function operatorPage(
       ${pending.map(
         ({ id, request }) =>
           html`<div class="card">
-            <strong>${id}</strong> <span class="muted">created ${request.createdAt}</span>
+            <strong>${id}</strong>
+            <span class="muted">${requestNetwork(request)}, created ${request.createdAt}</span>
             <p>
               <a href="/operator/requests/${id}.json" download="${id}.json">Download request</a>
             </p>
@@ -162,12 +163,24 @@ export function operatorPage(
         ({ id, request }) =>
           html`<div class="card">
             <strong>${id}</strong>
-            <span class="${request.status === "submitted" ? "ok" : "bad"}">${request.status}</span>
+            <span
+              class="${request.status === "submitted" || request.status === "signed" ? "ok" : "bad"}"
+              >${request.status === "signed" ? "signed, waiting to be relayed" : request.status}</span
+            >
             ${request.txHash === undefined ? "" : html`<br /><code>${request.txHash}</code>`}
             ${request.error === undefined ? "" : html`<br /><span class="bad">${request.error}</span>`}
           </div>`,
       )}`,
   );
+}
+
+function requestNetwork(request: StoredRequest): string {
+  try {
+    const network = (JSON.parse(request.json) as { network?: string }).network;
+    return network === "sepolia" ? "Ethereum Sepolia" : `Hedera ${network ?? "?"}`;
+  } catch {
+    return "unknown network";
+  }
 }
 
 export function resultPage(ok: boolean, message: string, detail?: string): Page {

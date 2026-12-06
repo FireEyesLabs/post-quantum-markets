@@ -3,8 +3,9 @@
  * a bearer token. All state lives in the Durable Objects.
  */
 import { Hono, type Context } from "hono";
-import type { TopicRole } from "@pqm/shared";
+import { reviewRequest, signingRequestSchema, type TopicRole } from "@pqm/shared";
 
+import { ensDeployment, ensRoutes } from "./ens-page.js";
 import { loadConfig, type Env } from "./env.js";
 import { SignatureRejectedError } from "./market-maker-do.js";
 import { operatorPage, resultPage } from "./operator-page.js";
@@ -85,6 +86,8 @@ app.get("/signal", (c) => {
   });
 });
 
+app.route("/ens", ensRoutes);
+
 app.get("/operator", async (c) => {
   const config = loadConfig(c.env);
   const m = market(c.env);
@@ -114,7 +117,15 @@ app.post("/operator/requests/:id/signature", async (c) => {
     return c.html(resultPage(false, "Upload the signature file saved by the signing tool."), 400);
   }
   try {
-    const { txHash } = await market(c.env).submitSignature(id, await file.text());
+    const { txHash, network } = await market(c.env).submitSignature(id, await file.text());
+    if (txHash === null) {
+      return await c.html(
+        resultPage(
+          true,
+          `The signature matches the request. It is stored and will be relayed to ${network}.`,
+        ),
+      );
+    }
     return await c.html(resultPage(true, "The release was sent and confirmed.", txHash));
   } catch (error) {
     const rejected = error instanceof Error && error.name === SignatureRejectedError.name;
@@ -163,6 +174,27 @@ admin.post("/requests", async (c) => {
     return c.json({ error: "amountTinybars must be an integer" }, 400);
   const request = await market(c.env).createTopUpRequest(BigInt(amountTinybars));
   return c.json({ id: request.id });
+});
+/** Queues a request for the ENS fleet on Sepolia, built by the builder's tooling (D-49). */
+admin.post("/requests/external", async (c) => {
+  const json = await c.req.text();
+  const request = signingRequestSchema.parse(JSON.parse(json));
+  const review = reviewRequest(request, [loadConfig(c.env)], [ensDeployment()]);
+  try {
+    const id = await market(c.env).queueExternalRequest(json, review.problems, review.summary);
+    return c.json({ id, summary: review.summary, digest: review.digest });
+  } catch (error) {
+    return c.json({ error: String(error) }, 400);
+  }
+});
+admin.get("/requests/:id", async (c) => {
+  const stored = await market(c.env).getRequest(c.req.param("id"));
+  return stored === undefined ? c.notFound() : c.json(stored);
+});
+admin.post("/requests/:id/relayed", async (c) => {
+  const { txHash, ok } = await c.req.json<{ txHash: string; ok: boolean }>();
+  await market(c.env).markRelayed(c.req.param("id"), txHash, ok);
+  return c.json({ ok: true });
 });
 const roleParam = (c: Context<{ Bindings: Env }>): TopicRole | undefined => {
   const role = c.req.param("role");

@@ -25,6 +25,11 @@ export interface Env {
    * tests and excluded from counterparty revenue.
    */
   readonly BUILDER_ACCOUNTS?: string;
+  /**
+   * 32-byte seed (hex) of the agents' own Falcon-512 and ML-DSA-44 keys (`deriveAgentKeys`),
+   * which control only their own ENS records (D-49, SECURITY.md). Never the operator's key.
+   */
+  readonly AGENT_PQ_SEED?: string;
 }
 
 const CONFIGS: Readonly<Record<string, unknown>> = { testnet };
