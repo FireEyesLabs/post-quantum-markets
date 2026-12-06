@@ -6,6 +6,8 @@
  * operator page (D-40).
  */
 import { DurableObject } from "cloudflare:workers";
+import { PrivateKey } from "@hiero-ledger/sdk";
+import { askModel, fetchHeadlines, PaidClient, readFeed } from "@pqm/data";
 import {
   buildReleaseRequest,
   createRelayClients,
@@ -16,9 +18,11 @@ import {
   sendCall,
   simulateRelease,
   submitRelease,
+  type LpDirective,
   type LpMemory,
   type LpSnapshot,
 } from "@pqm/hedera";
+import { buildSignal, type Signal, type TickSample } from "@pqm/strategy";
 import {
   formatUnits,
   requestDigest,
@@ -33,6 +37,13 @@ import type { Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { AlertStore, type Alert } from "./alerts.js";
+import {
+  EMPTY_BRAIN_MEMORY,
+  runBrain,
+  type BrainMemory,
+  type BrainResult,
+  type SignalState,
+} from "./brain.js";
 import { loadConfig, requireSecret, type Env } from "./env.js";
 
 /** `expired`: the operator's nonce moved past the request's, so its signature can never be used. */
@@ -60,13 +71,44 @@ export interface LpStatus {
   readonly memory: LpMemory;
 }
 
+export interface BrainStatus {
+  readonly enabled: boolean;
+  readonly lastRunAt: string | null;
+  readonly mode: string | null;
+  readonly survival: string | null;
+  readonly navUsd: string | null;
+  readonly directive: LpDirective | null;
+  readonly risk: readonly string[];
+  readonly spentTodayUsd: string;
+  readonly shutDown: boolean;
+}
+
 export interface LoopStatus {
   readonly enabled: boolean;
   readonly lastTickAt: string | null;
   readonly lastError: string | null;
   readonly floatTinybars: string | null;
   readonly lp: LpStatus;
+  readonly brain: BrainStatus;
 }
+
+/** The latest directive and when the Brain made it. */
+interface StoredDirective {
+  readonly directive: LpDirective;
+  readonly at: number;
+}
+
+/** What `/status` shows of the last Brain run. */
+interface BrainLast {
+  readonly mode: string;
+  readonly survival: string;
+  readonly navUsd: string;
+  readonly hbarUsd: number;
+  readonly risk: readonly string[];
+}
+
+const SAMPLE_SPACING_SECONDS = 60;
+const SAMPLE_RETENTION_SECONDS = 4 * 3_600;
 
 /** Error with a message safe to show to whoever submitted a signature. */
 export class SignatureRejectedError extends Error {
@@ -130,9 +172,11 @@ export class MarketMakerDO extends DurableObject<Env> {
     const accountId = this.config.agent.accountId;
     if (accountId === null) return;
     await this.recordComputeCost();
-    // The range manager runs first and on its own error path, so a venue problem never stops
-    // the float from being watched.
+    // The Brain and the range manager each run on their own error path, so a data or venue
+    // problem never stops the float from being watched.
+    await this.brainStep(false);
     await this.lpStep();
+    await this.windDownIfShutDown();
 
     const account = await this.mirror.getAccount(accountId);
     await this.ctx.storage.put("floatTinybars", account.tinybars.toString());
@@ -175,10 +219,12 @@ export class MarketMakerDO extends DurableObject<Env> {
       ...((await this.ctx.storage.get<LpMemory>("lpMemory")) ?? {}),
     };
     const halted = (await this.ctx.storage.get<boolean>("lpHalted")) ?? false;
+    const directive = await this.currentDirective();
     try {
-      const result = await manager.step(memory, new Date(), halted);
+      const result = await manager.step(memory, new Date(), halted, directive);
       // Memory first: if a ledger write fails below, the transaction is not repeated.
       await this.ctx.storage.put("lpMemory", result.memory);
+      await this.recordSample(result.snapshot.pool.tick);
       await this.ctx.storage.put("lpLast", summarise(result.decision, result.snapshot));
       for (const event of result.events) {
         const topic = this.config.topics[event.role];
@@ -195,6 +241,244 @@ export class MarketMakerDO extends DurableObject<Env> {
       });
       await this.alerts.raise("lp-error", "warning", `Range manager error: ${String(error)}`);
     }
+  }
+
+  /**
+   * The Brain's directive for this step. Without the Brain, the configured policy applies. If
+   * the Brain has not run for longer than Risk allows, nothing new is opened.
+   */
+  private async currentDirective(): Promise<LpDirective> {
+    if (!this.config.brain.enabled) return {};
+    const stored = await this.ctx.storage.get<StoredDirective>("lpDirective");
+    const now = Math.floor(Date.now() / 1000);
+    if (stored === undefined) return { allowNew: false, reason: "the Brain has not run yet" };
+    const age = now - stored.at;
+    if (age > this.config.brain.risk.maxDataAgeSeconds) {
+      return {
+        ...stored.directive,
+        allowNew: false,
+        reason: `the Brain's view is ${String(age)} s old`,
+      };
+    }
+    return stored.directive;
+  }
+
+  /** Keeps one pool tick a minute for four hours, for realised volatility. */
+  private async recordSample(tick: number): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const samples = (await this.ctx.storage.get<TickSample[]>("tickSamples")) ?? [];
+    const last = samples[samples.length - 1];
+    if (last !== undefined && now - last.t < SAMPLE_SPACING_SECONDS) return;
+    const kept = samples.filter((s) => now - s.t <= SAMPLE_RETENTION_SECONDS);
+    kept.push({ t: now, tick });
+    await this.ctx.storage.put("tickSamples", kept);
+  }
+
+  private paidClient(): PaidClient | null {
+    const key = this.env.AGENT_PRIVATE_KEY;
+    const accountId = this.config.agent.accountId;
+    const usdc = this.config.tokens.find((t) => t.symbol === "USDC")?.entityId;
+    if (key === undefined || accountId === null || usdc == null) return null;
+    return new PaidClient({
+      accountId,
+      privateKey: PrivateKey.fromStringECDSA(key),
+      network: this.config.brain.paid.network,
+      caps: {
+        usdc: { token: usdc, maxAtomic: BigInt(this.config.brain.paid.usdcMaxAtomic) },
+        maxTinybar: BigInt(this.config.brain.paid.hbarMaxTinybar),
+      },
+    });
+  }
+
+  private capitalCapUsd(): number | null {
+    const raw = this.env.CAPITAL_CAP_USD;
+    if (raw === undefined || !/^\d+(\.\d+)?$/.test(raw)) return null;
+    return Number(raw);
+  }
+
+  /**
+   * Runs the Brain when it is due: every `brain.intervalSeconds`, stretched by the survival
+   * tier. `force` runs it now; `forcePaid` also lets the operator buy one paid input past the
+   * gate, as a labelled test. Returns the result, or null when it did not run.
+   */
+  private async brainStep(force: boolean, forcePaid = false): Promise<BrainResult | null> {
+    const brain = this.config.brain;
+    if (!brain.enabled || this.config.saucerswapV2 === null) return null;
+    const accountId = this.config.agent.accountId;
+    if (accountId === null) return null;
+    const now = Math.floor(Date.now() / 1000);
+    const memory = {
+      ...EMPTY_BRAIN_MEMORY,
+      ...((await this.ctx.storage.get<BrainMemory>("brainMemory")) ?? {}),
+    };
+    const interval = brain.intervalSeconds * memory.lastBrainIntervalMultiplier;
+    if (!force && memory.lastRunAt !== null && now - memory.lastRunAt < interval) return null;
+    try {
+      const account = this.account();
+      const manager = new RangeManager({
+        config: this.config,
+        mirror: this.mirror,
+        sender: null,
+        agentAddress: account.address,
+        agentAccountId: accountId,
+      });
+      const [snapshot, samples] = await Promise.all([
+        manager.snapshot(),
+        this.ctx.storage.get<TickSample[]>("tickSamples"),
+      ]);
+      const paid = brain.paid.enabled ? this.paidClient() : null;
+      const result = await runBrain(
+        { now, snapshot, samples: samples ?? [], memory, forcePaid },
+        {
+          config: this.config,
+          readReference: async () => {
+            const [hbarUsd, usdcUsd] = await Promise.all([
+              readFeed(this.mirror, brain.chainlink.hbarUsd),
+              readFeed(this.mirror, brain.chainlink.usdcUsd),
+            ]);
+            return { hbarUsd, usdcUsd };
+          },
+          fetchHeadlines: (t) => fetchHeadlines((i, n) => fetch(i, n), t, brain.feeds),
+          askModel:
+            paid === null
+              ? null
+              : (model, summary, pay) =>
+                  askModel(paid, brain.paid.inference.endpoint, model, summary, pay),
+          capitalCapUsd: this.capitalCapUsd(),
+        },
+      );
+      // State first, so a failed ledger write cannot cause a second purchase.
+      await this.ctx.storage.put("brainMemory", result.memory);
+      await this.ctx.storage.put<StoredDirective>("lpDirective", {
+        directive: result.directive,
+        at: now,
+      });
+      await this.ctx.storage.put<SignalState>("signalState", result.signal);
+      await this.ctx.storage.put<BrainLast>("brainLast", {
+        mode: result.mode,
+        survival: result.survival.tier,
+        navUsd: result.valuation.navUsd.toFixed(4),
+        hbarUsd: result.valuation.hbarUsd,
+        risk: result.risk.reasons,
+      });
+      for (const event of result.events) {
+        if (this.config.topics[event.role] !== null)
+          await this.log(event.role, event.kind, event.data);
+      }
+      await this.alerts.clear("brain-error");
+      if (this.capitalCapUsd() === null) {
+        await this.alerts.raise(
+          "capital-cap",
+          "warning",
+          "The CAPITAL_CAP_USD secret is not set, so no new positions are opened.",
+        );
+      } else await this.alerts.clear("capital-cap");
+      if (result.survival.tier !== "normal") {
+        await this.alerts.raise(
+          "survival",
+          result.survival.shutDown ? "critical" : "warning",
+          `Adaptive survival: ${result.survival.tier} (agent value ${result.valuation.navUsd.toFixed(4)} USD).`,
+        );
+      } else await this.alerts.clear("survival");
+      return result;
+    } catch (error) {
+      console.error("brain run failed", error);
+      // Counted as a run, so a persistent failure does not retry every tick; the directive
+      // ages out and stops new positions.
+      await this.ctx.storage.put("brainMemory", { ...memory, lastRunAt: now });
+      await this.alerts.raise("brain-error", "warning", `Brain error: ${String(error)}`);
+      return null;
+    }
+  }
+
+  /** Runs the Brain now (admin), returning a plain summary. */
+  async runBrainNow(forcePaid: boolean): Promise<{
+    ran: boolean;
+    mode?: string;
+    survival?: string;
+    directive?: LpDirective;
+    events?: string[];
+  }> {
+    const result = await this.brainStep(true, forcePaid);
+    if (result === null) return { ran: false };
+    return {
+      ran: true,
+      mode: result.mode,
+      survival: result.survival.tier,
+      directive: result.directive,
+      events: result.events.map((e) => e.kind),
+    };
+  }
+
+  /**
+   * After the survival floor is reached and the position is withdrawn: posts a final statement
+   * to the decisions topic, seals both ledgers with a signed checkpoint, and stops the loop.
+   */
+  private async windDownIfShutDown(): Promise<void> {
+    const memory = await this.ctx.storage.get<BrainMemory>("brainMemory");
+    if (memory?.shutDown !== true) return;
+    const lpLast = await this.ctx.storage.get<Omit<LpStatus, "enabled" | "memory">>("lpLast");
+    if (lpLast?.position != null) return;
+    if ((await this.ctx.storage.get<boolean>("finalStatementPosted")) === true) return;
+    await this.ctx.storage.put("finalStatementPosted", true);
+    const last = await this.ctx.storage.get<BrainLast>("brainLast");
+    await this.log("decisions", "agent.final", {
+      statement:
+        "The agent reached its survival floor, withdrew its liquidity and stopped. Its remaining funds stay in its operating account; the treasury is unchanged.",
+      navUsd: last?.navUsd ?? null,
+      at: new Date().toISOString(),
+    });
+    for (const role of ["ledger", "decisions"] as const) {
+      if (this.config.topics[role] !== null) {
+        await this.env.LEDGER.get(this.env.LEDGER.idFromName(role)).checkpoint(role);
+      }
+    }
+    await this.alerts.raise(
+      "shutdown",
+      "critical",
+      "The agent reached its survival floor and stopped. Fund it and restart the loop to resume.",
+    );
+    await this.stop();
+  }
+
+  /** The current paid signal, or null before the Brain's first run. */
+  async signal(pair: string): Promise<Signal | null> {
+    const state = await this.ctx.storage.get<SignalState>("signalState");
+    const uaid = this.config.agent.uaid ?? this.config.agent.accountId ?? "unknown";
+    if (state === undefined) return null;
+    return buildSignal({
+      ...state,
+      pair,
+      decision: state.decision,
+      dataAgeSeconds: Math.floor(Date.now() / 1000) - state.generatedAt,
+      agent: uaid,
+    });
+  }
+
+  /**
+   * Records an x402 signal sale. Sales from the builder's own accounts are labelled as tests
+   * and excluded from counterparty revenue (brief §2).
+   */
+  async recordSale(sale: {
+    payer: string | null;
+    asset: string;
+    amount: string;
+    tx: string;
+    network: string;
+    pair: string;
+  }): Promise<void> {
+    if (this.config.topics.ledger === null) return;
+    const own = new Set(
+      [this.config.agent.accountId, ...(this.env.BUILDER_ACCOUNTS ?? "").split(",")]
+        .map((a) => a?.trim())
+        .filter((a): a is string => a !== undefined && a !== ""),
+    );
+    const test = sale.payer === null || own.has(sale.payer);
+    await this.log("ledger", "revenue", {
+      category: "x402_sales",
+      test,
+      ...sale,
+    });
   }
 
   /** Pauses or resumes new positions; while halted the manager only withdraws. */
@@ -339,6 +623,13 @@ export class MarketMakerDO extends DurableObject<Env> {
     await this.alerts.clear(`request-${id}`);
     if (result.status !== "success") throw new Error(`release ${result.hash} reverted`);
 
+    if (request.action.type === "treasury.release") {
+      // A deposit, not profit: Risk nets it out of P&L.
+      const last = await this.ctx.storage.get<BrainLast>("brainLast");
+      const memory = (await this.ctx.storage.get<BrainMemory>("brainMemory")) ?? EMPTY_BRAIN_MEMORY;
+      const usd = (Number(request.action.amount) / 1e8) * (last?.hbarUsd ?? 0);
+      await this.ctx.storage.put("brainMemory", { ...memory, inflowsUsd: memory.inflowsUsd + usd });
+    }
     if (request.action.type === "treasury.release" && this.config.topics.ledger !== null) {
       await this.log("ledger", "treasury.release", {
         category: "treasury_transfer",
@@ -379,7 +670,26 @@ export class MarketMakerDO extends DurableObject<Env> {
         this.ctx.storage.get<LpMemory>("lpMemory"),
         this.ctx.storage.get<boolean>("lpHalted"),
       ]);
+    const [brainMemory, brainLast, directive] = await Promise.all([
+      this.ctx.storage.get<BrainMemory>("brainMemory"),
+      this.ctx.storage.get<BrainLast>("brainLast"),
+      this.ctx.storage.get<StoredDirective>("lpDirective"),
+    ]);
     return {
+      brain: {
+        enabled: this.config.brain.enabled,
+        lastRunAt:
+          brainMemory?.lastRunAt == null
+            ? null
+            : new Date(brainMemory.lastRunAt * 1000).toISOString(),
+        mode: brainLast?.mode ?? null,
+        survival: brainLast?.survival ?? null,
+        navUsd: brainLast?.navUsd ?? null,
+        directive: directive?.directive ?? null,
+        risk: brainLast?.risk ?? [],
+        spentTodayUsd: (brainMemory?.spentTodayUsd ?? 0).toFixed(6),
+        shutDown: brainMemory?.shutDown ?? false,
+      },
       enabled: enabled ?? false,
       lastTickAt: lastTickAt ?? null,
       lastError: lastError ?? null,

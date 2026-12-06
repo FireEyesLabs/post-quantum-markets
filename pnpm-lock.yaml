@@ -205,6 +205,9 @@ importers:
       '@hiero-ledger/sdk':
         specifier: 2.91.0
         version: 2.91.0(patch_hash=3454e3536dc14dd1838af297098b1ec9c59b93926a2649046de8436529780f2a)(bufferutil@4.2.0)(utf-8-validate@5.0.10)
+      '@pqm/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@pqm/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -220,6 +223,9 @@ importers:
       '@x402/core':
         specifier: 2.33.0
         version: 2.33.0
+      '@x402/extensions':
+        specifier: 2.33.0
+        version: 2.33.0(bufferutil@4.2.0)(ethers@6.16.0(bufferutil@4.2.0)(utf-8-validate@5.0.10))(typescript@6.0.3)(utf-8-validate@5.0.10)
       '@x402/fetch':
         specifier: 2.33.0
         version: 2.33.0

@@ -8,6 +8,7 @@ import type { TopicRole } from "@pqm/shared";
 import { loadConfig, type Env } from "./env.js";
 import { SignatureRejectedError } from "./market-maker-do.js";
 import { operatorPage, resultPage } from "./operator-page.js";
+import { SIGNAL_PAIRS, signalPayment } from "./signal-route.js";
 
 export { LedgerDO } from "./ledger-do.js";
 export { MarketMakerDO } from "./market-maker-do.js";
@@ -38,6 +39,49 @@ app.get("/status", async (c) => {
     topics: config.topics,
     loop,
     ledgers,
+  });
+});
+
+// The paid signal. Unknown pairs, a disabled endpoint and a signal not yet computed are
+// answered before the payment step, so nobody pays for an error.
+app.use("/signal/:pair", async (c, next) => {
+  const config = loadConfig(c.env);
+  if (!config.signal.enabled) return c.json({ error: "signal disabled" }, 404);
+  const pair = c.req.param("pair").toUpperCase();
+  if (!SIGNAL_PAIRS.includes(pair)) {
+    return c.json({ error: "unknown pair", pairs: SIGNAL_PAIRS }, 404);
+  }
+  if ((await market(c.env).signal(pair)) === null) {
+    return c.json({ error: "no signal yet; try again in a few minutes" }, 503);
+  }
+  const pay = signalPayment(config, (sale) => market(c.env).recordSale(sale));
+  // The route's typed context is the middleware's generic one; Hono types its input as `any`.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+  return pay(c, next);
+});
+app.get("/signal/:pair", async (c) => {
+  const pair = c.req.param("pair").toUpperCase();
+  const signal = await market(c.env).signal(pair);
+  if (signal === null) return c.json({ error: "no signal yet" }, 503);
+  const config = loadConfig(c.env);
+  c.header("cache-control", `private, max-age=${String(config.signal.cacheSeconds)}`);
+  return c.json(signal);
+});
+
+/** Free description of the paid signal, for people and agents deciding whether to buy. */
+app.get("/signal", (c) => {
+  const config = loadConfig(c.env);
+  return c.json({
+    endpoint: "/signal/:pair",
+    pairs: SIGNAL_PAIRS,
+    network: config.brain.paid.network,
+    payTo: config.agent.accountId,
+    prices: [
+      { asset: "USDC", atomic: config.signal.priceUsdcAtomic, decimals: 6 },
+      { asset: "HBAR", atomic: config.signal.priceTinybar, decimals: 8 },
+    ],
+    facilitator: config.signal.facilitatorUrl,
+    docs: "https://github.com/FireEyesLabs/post-quantum-markets/blob/main/docs/SIGNAL.md",
   });
 });
 
@@ -108,6 +152,10 @@ admin.post("/lp/halt", async (c) => {
 admin.post("/lp/resume", async (c) => {
   await market(c.env).setLpHalted(false);
   return c.json({ ok: true });
+});
+admin.post("/brain/run", async (c) => {
+  const forcePaid = c.req.query("forcePaid") === "1";
+  return c.json(await market(c.env).runBrainNow(forcePaid));
 });
 admin.post("/requests", async (c) => {
   const { amountTinybars } = await c.req.json<{ amountTinybars: string }>();

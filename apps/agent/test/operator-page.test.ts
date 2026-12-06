@@ -33,6 +33,17 @@ describe("operator page", () => {
           },
         ],
         {
+          brain: {
+            enabled: true,
+            lastRunAt: "2026-12-06T12:00:00.000Z",
+            mode: "calm",
+            survival: "normal",
+            navUsd: "1.2345",
+            directive: { halfWidthTicks: 600, allowNew: true },
+            risk: ["within all limits"],
+            spentTodayUsd: "0.000000",
+            shutDown: false,
+          },
           enabled: true,
           lastTickAt: "2026-12-06T12:01:00.000Z",
           lastError: null,

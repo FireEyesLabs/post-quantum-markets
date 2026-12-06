@@ -59,6 +59,7 @@ function alertList(alerts: readonly Alert[]): Page {
 
 function loopSummary(status: LoopStatus): Page {
   const lp = status.lp;
+  const brain = status.brain;
   const position =
     lp.position === null
       ? "none"
@@ -85,6 +86,24 @@ function loopSummary(status: LoopStatus): Page {
     <tr>
       <td>Position</td>
       <td>${position}</td>
+    </tr>
+    <tr>
+      <td>Brain</td>
+      <td>
+        ${
+          brain.enabled
+            ? `${brain.mode ?? "not run yet"}; survival ${brain.survival ?? "unknown"}; agent value ${brain.navUsd ?? "unknown"} USD; last run ${brain.lastRunAt ?? "never"}`
+            : "disabled"
+        }
+      </td>
+    </tr>
+    <tr>
+      <td>Risk</td>
+      <td>${brain.risk.length === 0 ? "no view yet" : brain.risk.join("; ")}</td>
+    </tr>
+    <tr>
+      <td>Paid inputs today</td>
+      <td>${brain.spentTodayUsd} USD</td>
     </tr>
   </table>`;
 }

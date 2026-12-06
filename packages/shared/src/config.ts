@@ -52,6 +52,8 @@ export const networkConfigSchema = z.object({
       .string()
       .regex(/^0x[0-9a-fA-F]+$/)
       .nullable(),
+    /** HCS-14 universal agent ID (D-38); set after registration. */
+    uaid: z.string().startsWith("uaid:").nullable(),
   }),
   operator: z.object({
     /** The operator's `PQAuthorizer` subject, which `PQTreasury` trusts. */

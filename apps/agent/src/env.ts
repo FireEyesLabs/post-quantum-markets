@@ -15,6 +15,16 @@ export interface Env {
   readonly CHECKPOINT_SEED?: string;
   /** Bearer token for the admin endpoints. */
   readonly ADMIN_TOKEN?: string;
+  /**
+   * The capital cap in USD: the most value the agent may hold before it stops opening positions.
+   * A secret so the mainnet value stays out of the repository; unset means no new positions.
+   */
+  readonly CAPITAL_CAP_USD?: string;
+  /**
+   * Comma-separated Hedera accounts of the builder. Signal purchases from them are labelled as
+   * tests and excluded from counterparty revenue.
+   */
+  readonly BUILDER_ACCOUNTS?: string;
 }
 
 const CONFIGS: Readonly<Record<string, unknown>> = { testnet };
