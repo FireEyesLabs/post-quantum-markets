@@ -863,6 +863,20 @@ The signing page saves `pqm-primary-falcon512.key.json`, `pqm-backup-mldsa44.key
 - CI fails if any JSON file in the history contains `"format": "pqm.keyfile.v1"`. The files are encrypted, so gitleaks would not recognise them.
 - Operators should still keep key files outside the repository (see `SECURITY.md`).
 
+## D-38 Agent identity written directly over HCS (M2) — Done
+
+- **HCS-14 UAID.** `uaid:aid:7hg8AbeZ196k6krtvbtJ3TtcVzP9uEosbbEoEKBoFj17cyzBdkkd7fciwd3dqCDZJD;uid=0;registry=hol;nativeId=hedera:testnet:0.0.11743476`, derived by the standards SDK from the agent's account.
+- **HCS-11 profile.** An AI-agent profile (autonomous; capabilities 9 Market Intelligence and 18 Workflow Automation) that names the ledger and decisions topics, the ML-DSA-44 checkpoint key, `PQTreasury` and `PQAuthorizer`. It is stored as an HCS-1 file on topic `0.0.11757684`. The account memo is `hcs-11:hcs://1/0.0.11757684`.
+- **Why not the SDK's inscription path.** `HCS11Client.createAndInscribeProfile` uploads through Kiloscribe, a third-party service. Its sign-in rejected the agent's ECDSA account with HTTP 401. The profile is instead written with the agent's own key, following HCS-1:
+  - The topic has a submit key and no admin key, so the profile cannot be changed. A new version gets a new topic and a new memo.
+  - The memo is the SHA-256 of the uncompressed JSON, then `:zstd:base64`.
+  - Chunk 0 starts with `data:application/json;base64,`.
+  - Each chunk fits in one HCS message.
+- **Checks.**
+  - The standards SDK's `fetchProfileByAccountId`, which reads through Kiloscribe's public CDN, returns the profile with the expected UAID.
+  - Rebuilding the file from the mirror node gives a SHA-256 that matches the topic memo.
+- **Cost.** About 0.46 HBAR for the topic, three messages and the memo update, paid by the agent.
+
 ## Changes accepted on 2026-12-05
 
 The maintainer accepted proposals 1–10 from the M0 report, with the adjustments recorded in D-03, D-05, D-13, D-15, D-18, D-20 and D-21. Brief revision 2 reflects all of them.

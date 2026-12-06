@@ -108,6 +108,8 @@ Every top-up is a `PQTreasury.release`, and the agent pays its gas from the oper
 | 3.6M: the release itself (about 3.58M), or 80% of the 4.5M limit | 7.1  | $0.32 |
 | 4.5M: the whole gas limit (upper bound)                          | 8.9  | $0.40 |
 
+**Measured** (first testnet release, 2026-12-06): 3.78M gas, fee **6.59 HBAR**, or about 174 tinybar per gas. That is less than the relay's quoted gas price.
+
 Hedera charges at least 80% of the gas limit, so a release never costs less than 3.6M gas with the current 4.5M limit. Hedera prices gas in US dollars, so the dollar cost is stable and the HBAR cost moves with the HBAR price. The figures below use the upper bound: 9 HBAR, or $0.40.
 
 **The gas share depends only on the top-up size.** For a top-up of `A`, the gas share is `9 HBAR / A`. How often top-ups happen changes only the yearly total, not the share.

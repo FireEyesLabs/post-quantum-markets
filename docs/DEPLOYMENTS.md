@@ -61,6 +61,8 @@ Gas used: 7.18M in total, at 1,980 gwei (198 tinybar per gas), for 13.6 HBAR.
 | Ledger topic    | `0.0.11743477` | Costs, P&L and treasury movements; submit key is the agent's key; no admin key |
 | Decisions topic | `0.0.11743478` | Requests and decisions; submit key is the agent's key; no admin key            |
 
+| Agent profile (HCS-11) | `0.0.11757684` | HCS-1 file with the agent's HCS-11 profile; linked from the agent account's memo (D-38) |
+
 Anyone can check both topics: `pnpm --filter @pqm/ops exec tsx src/verify-ledgers.ts` rebuilds them from the mirror node and checks every hash link and ML-DSA-44 checkpoint signature.
 
 ## Checks after deployment
@@ -80,3 +82,15 @@ Anyone can check both topics: `pnpm --filter @pqm/ops exec tsx src/verify-ledger
 | Bridge 0.01 ETH, Sepolia to Unichain Sepolia, via `L1StandardBridgeProxy` `0xea58…4Ce2` (D-29) | [`0x87d93d2e…`](https://sepolia.etherscan.io/tx/0x87d93d2edd83bd6b3bb710d54ac870906d9be74ee9e2422112c53b0c3d3c7700) | Arrived on Unichain Sepolia; 635k gas on Sepolia |
 
 **Deployer balances after deployment:** 0.03739 ETH on Sepolia and 0.00999 ETH on Unichain Sepolia.
+
+## First treasury release (Hedera testnet)
+
+On 2026-12-06 the operator signed a 5 HBAR release offline. The agent submitted it.
+
+| What           | Value                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Request        | `topup-mxbf1qrh`, nonce 1                                                                                                                              |
+| Transaction    | [`0xf779a080…`](https://hashscan.io/testnet/transaction/0xf779a080a9849d86422df1ec9bc579f0a0c72339859aff449cee9ad378587a90), sent by the agent account |
+| Result         | 5 HBAR from `PQTreasury` to the operating account; the authorizer used up nonce 1                                                                      |
+| Gas            | 3.78M used of a 4.5M limit; fee 6.59 HBAR                                                                                                              |
+| Ledger entries | ledger topic `seq` 11 (`treasury.release`) and 12 (`treasury_gas` cost); decisions topic `seq` 7 (`treasury.topUpRequested`)                           |
