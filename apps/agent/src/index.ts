@@ -7,7 +7,7 @@ import { reviewRequest, signingRequestSchema, type TopicRole } from "@pqm/shared
 
 import { ensDeployment, ensRoutes } from "./ens-page.js";
 import { loadConfig, type Env } from "./env.js";
-import { landingPage } from "./landing-page.js";
+import { landingPage, loadLanding } from "./landing-page.js";
 import { SignatureRejectedError } from "./market-maker-do.js";
 import { operatorPage, resultPage } from "./operator-page.js";
 import { SIGNAL_PAIRS, signalPayment } from "./signal-route.js";
@@ -28,10 +28,8 @@ app.get("/health", (c) => c.json({ ok: true }));
 
 app.get("/", async (c) => {
   const config = loadConfig(c.env);
-  const loop = await market(c.env)
-    .status()
-    .catch(() => null);
-  return c.html(landingPage(config, loop));
+  const data = await loadLanding(config, () => market(c.env).status());
+  return c.html(landingPage(config, data));
 });
 
 app.get("/status", async (c) => {

@@ -36,6 +36,7 @@ import {
   labelhash,
   recoverTypedDataAddress,
   type Address,
+  type PublicClient,
 } from "viem";
 import { sepolia } from "viem/chains";
 import { PAGE_CSS } from "./style.js";
@@ -59,11 +60,11 @@ const deployment = ensSepolia as unknown as Deployment;
 /** The deployment as the signing review needs it (operator account, fleet registry, agents). */
 export const ensDeployment = (): EvmDeployment => parseEvmDeployment(ensSepolia);
 
-function client() {
+export function client(): PublicClient {
   return createPublicClient({ chain: sepolia, transport: http(RPC) });
 }
 
-function clientDeployment(): EnsDeployment | null {
+export function clientDeployment(): EnsDeployment | null {
   const qsc = deployment.contracts.quantumSafeCheck;
   if (qsc === null) return null;
   return {
