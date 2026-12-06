@@ -88,6 +88,35 @@ Clients that pinned the old key on first use refuse the new one until their user
 
 **If `AGENT_PQ_SEED` is lost.** Two copies exist: the Worker secret, which the running agent uses but which Cloudflare never returns, and the builder's git-ignored `.dev.vars`. The seed itself is never printed or committed. If both are lost, nothing is locked: the operator re-issues the agent names to accounts from a new seed, as above. The agents' ML-DSA-44 backup keys come from the same seed, so they are not an independent recovery path; the operator's root is.
 
+## Supply chain
+
+Checked on 2026-12-06. Only problems are listed in detail.
+
+**No problem found in these checks**
+
+- **Direct dependencies.** There are 25 external direct dependencies, each pinned to an exact version. Every one comes from its official publisher and repository: Cloudflare, ESLint, Hiero, Hashgraph Online, `@noble` (Paul Miller), DefinitelyTyped, x402 (Coinbase maintainers, SLSA provenance from `x402-foundation/x402`), esbuild, Prettier, Hono, tsx, TypeScript, typescript-eslint, viem, Vitest and Zod. None is unofficial or a lookalike name.
+- **Install scripts.** Seven packages declare install scripts. Only `esbuild` and `workerd` (Cloudflare's runtime, needed by Wrangler) may run them. `@reown/appkit`, `bufferutil`, `keccak`, `protobufjs` and `utf-8-validate` are blocked under `allowBuilds` in `pnpm-workspace.yaml`.
+- **Foundry libraries.** Each is pinned to a commit that exists in its official repository:
+  - `forge-std` `f3dae6e` (tag v1.17.0);
+  - `ZKNoxHQ/ETHFALCON` `5d60fa1`;
+  - `ZKNoxHQ/ETHDILITHIUM` `f9f4fe1`.
+
+  Their own submodules point to the official `forge-std`, `ZKNOXHQ/InterfaceVerifier` and `0xsequence/sstore2` repositories.
+
+- **Lockfile.** All 1,096 resolved packages carry a sha512 integrity hash. None resolve from a tarball URL or a git source, and `pnpm install --frozen-lockfile` passes the lockfile's supply-chain policy.
+
+**Problems: known vulnerabilities in transitive dependencies** (`pnpm audit --audit-level high`: 17 high, 2 critical). None is in our own code or a direct dependency, and none has been changed yet.
+
+| Package                      | Severity                   | Advisories                                                                                                                                    | Pulled in by                                                                      | Exposure                                                                                                                                                                                    |
+| ---------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protobufjs` 7.5.4, 8.0.0    | 2 critical, 10 high        | GHSA-xq3m-2v4x-88gg (code execution), GHSA-66ff-xgx4-vchm, GHSA-75px-5xx7-5xc7, GHSA-jvwf-75h9-cwgg, GHSA-685m-2w69-288q, GHSA-wcpc-wj8m-hjx6 | `@hashgraphonline/standards-sdk`, in `tools/ops` only                             | The deployed Worker resolves only the patched 7.6.6 and 8.6.6. The vulnerable copies load only when the builder runs the HOL registration script locally. Their install scripts are blocked |
+| `@grpc/grpc-js` 1.12.6       | 3 high                     | GHSA-5375-pq7m-f5r2, GHSA-99f4-grh7-6pcq, GHSA-m9gg-hp2v-232j                                                                                 | `@hashgraphonline/standards-sdk`, in `tools/ops` only                             | Same: local operator scripts only                                                                                                                                                           |
+| `zod` 3.22.4, 3.25.76        | 1 high                     | GHSA-mrhx-c7xc-m3w5                                                                                                                           | `@hashgraphonline/standards-sdk`, in `tools/ops` only                             | Same. Our own code uses `zod` 4.6.7                                                                                                                                                         |
+| `decode-uri-component` 0.2.2 | 1 high                     | GHSA-qr28-fpjm-wq7f                                                                                                                           | `@hashgraphonline/standards-sdk` (via WalletConnect), in `tools/ops` only         | Same                                                                                                                                                                                        |
+| `ws` 8.17.1, 8.18.0, 8.21.3  | 2 high (denial of service) | GHSA-96hv-2xvq-fx4p, GHSA-37g9-w4hg-h9qr                                                                                                      | `@hiero-ledger/sdk` (via `ethers`) and `@x402/*`, in the Worker's dependency tree | Low. The agent opens no WebSocket connections (it uses HTTP to the mirror node and JSON-RPC relay), and Workers provide their own WebSocket                                                 |
+
+**Proposed fix, awaiting approval.** Add `pnpm` overrides that force patched versions: `protobufjs` ≥ 7.6.1 and ≥ 8.4.1, `@grpc/grpc-js` ≥ 1.13.6, `ws` ≥ 8.23.0 and `decode-uri-component` ≥ 0.5.1. Then run the full test suite. The old `zod` copies inside the HOL SDK would need that SDK to move to `zod` 4.
+
 ## Known limitations
 
 - **Primary and backup keys share one assumption.**

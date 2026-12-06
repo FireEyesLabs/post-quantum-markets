@@ -646,13 +646,11 @@ The project was renamed from "Lattice" to **Post-Quantum Markets**:
 
 - **Tested.** A key expanded exactly as upstream `js/execute.js` does (raw `t1`, no NTT, no shift) was stored with `ZKNOX_dilithium.setKey`. A valid `@noble/post-quantum` signature was **rejected** (`0xffffffff`). The same signature was accepted with the correctly expanded key (`0x024ad318`).
 - **Why forgery stays hard.** With the buggy key, the verifier uses `INTT(t1)` in place of `t1 · 2^13`. That is a full-size vector that nobody holds a short secret for. Forging a signature for it is the same lattice problem (SelfTargetMSIS) that protects ML-DSA itself. No shortcut is known.
-- **Further analysis.** Details withheld pending upstream fix.
 - **Related upstream position.** Issue #39 on `ZKNoxHQ/ETHDILITHIUM` established that the verifier trusts whoever registers an expanded key. This project relies only on keys expanded by `@pqm/pq`, which shared vectors and on-chain tests cover.
 
 **Upstream.**
 
 - **Public issue.** Posted on 2026-12-05 with the maintainer's approval: https://github.com/ZKNoxHQ/ETHDILITHIUM/issues/41. It describes the fail-closed bug and the complete fix, and offers a fix PR.
-- **Further details.** Withheld pending upstream fix.
 
 ## D-25 TypeScript version — Done
 
@@ -1106,7 +1104,7 @@ On 2026-12-06, with three hours left in the hackathon, the maintainer froze scop
 
 Position #552 was opened by the range manager's rules before the Brain existed, and the range manager replaced a position only when the price left it. After each Brain run, the next range-manager step now compares the open position with the range the Brain would choose for the current regime (its half-width and centre offset). If the half-width or the centre differs by more than a quarter of the chosen half-width, and Risk allows new positions and the rebalance cooldown and daily limit allow it, the position is withdrawn and reopened at the chosen range. Otherwise it is kept. Either way a `brain.review` entry on the decisions topic records the inputs, the comparison, Risk's verdict and the transactions. A quarter of the width keeps small drifts from costing a mint fee.
 
-First result, 2026-12-06: in the volatile regime the Brain chose a half-width of 1,515 ticks against #552's 615 (threshold 375), so #552 was withdrawn (`0xd4fec039…`) and #562 opened at [-77580, -74550] (`0xceb9dd00…`).
+First result, 2026-12-06. The Brain run was triggered manually from the admin route (`POST /admin/brain/run`, no forced paid input) so the review would happen within the demo window; the decision and its execution were the agent's own. In the volatile regime the Brain chose a half-width of 1,515 ticks against #552's 615 (threshold 375), so #552 was withdrawn (`0xd4fec039…`) and #562 opened at [-77580, -74550] (`0xceb9dd00…`).
 
 ## Changes accepted on 2026-12-05
 
