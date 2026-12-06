@@ -45,3 +45,41 @@ All work runs on test networks only. Mainnet steps are documented in `docs/MAINN
 | Deployer `0.0.11743404`     | 23.91 HBAR                            |
 
 The agent's float is close to its 10 HBAR top-up threshold. The top-up request will wait for the operator's batched signing session (`docs/OPERATOR_TODO.md`). Meanwhile, a 3 HBAR gas floor keeps the agent from opening positions it could not afford to withdraw.
+
+## M4 — Brain and data (testnet)
+
+**Done.**
+
+- **Free data first (`@pqm/data`).** The Brain reads Chainlink HBAR/USD and USDC/USD on Hedera through the mirror node, Decrypt and Cointelegraph headlines (titles and links only), and the pool's own price, sampled once a minute for realised volatility. A failing source is noted and the others are used.
+- **Decision logic (`@pqm/strategy`, all pure and unit-tested).**
+  - the cost-benefit gate;
+  - market modes with an ambiguity score, and the limits on a model's opinion;
+  - Risk: loss limits net of deposits, data age, the capital cap, one-sided inventory and position size;
+  - adaptive survival tiers;
+  - the news score and realised volatility;
+  - the signal payload.
+- **The Brain in the Worker (D-43).** It runs every five minutes, and less often at lower survival tiers.
+  - It sends the range manager a directive: width, staleness distance, a centre offset against inventory imbalance, size, whether to open, and whether to close. A directive older than 15 minutes stops new positions.
+  - A paid model is asked only past the gate and within a daily budget. The model has no tools.
+  - At the survival floor the agent withdraws, posts a final statement, seals both ledgers and stops.
+- **Accountability on HCS.**
+  - `brain.decision` entries on the decisions topic carry the features, the gate's numbers, the model's opinion and the Risk reasons.
+  - Hourly `mark` entries on the ledger topic carry the valuation and P&L net of deposits.
+  - Every paid input is an `x402_inference` cost entry and every sale an `x402_sales` revenue entry, each with its settling transaction.
+- **The x402 signal endpoint (D-45, `docs/SIGNAL.md`).** `GET /signal/HBAR-USDC` costs 0.01 USDC or 0.1 HBAR, paid to the agent and settled by Blocky402. Errors are answered before payment. Sales from builder accounts are labelled as tests.
+- **Live on testnet (2026-12-06).**
+  - The gate skips paid inputs on the quiet testnet market: expected value $0.0007 against a $0.0075 threshold. ECONOMICS §8 shows why: a paid opinion pays off only at about $1,250 of inventory.
+  - To prove the path, the operator forced one labelled purchase. The Worker paid Rhizo 0.063 HBAR from the agent's account and got a valid opinion back.
+  - The deployer bought one signal for 0.1 HBAR. It is on the ledger as a test sale.
+- **Capital cap as a secret (D-47).** Without it, no new positions are opened.
+- **Tests and CI.** 156 TypeScript tests and 67 Foundry tests pass.
+
+**Waiting for the operator.** The Worker's hostname (`OPERATOR_TODO.md` §3). Until it changes, Bazaar discovery is off, the registry profile does not name the endpoint, and the Discord post (drafted) cannot go out (D-46).
+
+**Balances at the end of M4 (testnet).**
+
+| Account                     | Balance                               |
+| --------------------------- | ------------------------------------- |
+| Agent `0.0.11743476`        | 10.84 HBAR, 2.26 WHBAR, position #552 |
+| `PQTreasury` `0.0.11757441` | 5 HBAR                                |
+| Deployer `0.0.11743404`     | 23.81 HBAR, 0.43 USDC                 |

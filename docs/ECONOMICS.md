@@ -6,18 +6,22 @@ This document describes how Post-Quantum Markets earns and spends, and how each 
 
 Every ledger entry on the HCS `ledger` topic carries one of these categories. The dashboard and this document report them separately.
 
-| Category                    | Type                      | Counts as counterparty revenue?                                                          | Source of truth                                                                                                 |
-| --------------------------- | ------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `swap_fees`                 | Revenue                   | **Yes**: fees paid by external traders who swap through the agent's V2 range             | SaucerSwap V2 position fees, collected on-chain                                                                 |
-| `x402_sales`                | Revenue                   | **Yes**, for buyers other than the builder. Test traffic is labelled `test` and excluded | x402 settlements to the agent's account (mirror node)                                                           |
-| `v3_spread`                 | Revenue (M7 stretch goal) | Yes                                                                                      | V3 fills (reactor settlement transactions)                                                                      |
-| `lari_rewards`              | Incentive                 | **No.** These are protocol emissions, not payments from counterparties                   | LARI airdrops to the agent's account                                                                            |
-| `network_fees`              | Cost                      | —                                                                                        | Hedera transaction records                                                                                      |
-| `treasury_verification_gas` | Cost                      | —                                                                                        | `PQTreasury.release` transaction records                                                                        |
-| `inference`                 | Cost                      | —                                                                                        | x402 payments to inference sellers                                                                              |
-| `data`                      | Cost                      | —                                                                                        | x402 payments to data sellers                                                                                   |
-| `compute`                   | Cost                      | —                                                                                        | Workers Paid plan at $5/month, amortised per ledger interval, plus the estimated usage above the included quota |
-| `venue_fees`                | Cost                      | —                                                                                        | SaucerSwap V2 mint fee ($0.05 per mint or increase)                                                             |
+| Category            | Type                   | Counts as counterparty revenue?                                                                              | Recorded by                                                                |
+| ------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `lp_fees`           | Revenue                | **Yes**: swap fees paid by outside traders through the agent's V2 range                                      | Range manager, from the `Collect` event when a position is withdrawn       |
+| `x402_sales`        | Revenue                | **Yes**, for buyers other than the builder. Sales from builder accounts are marked `test: true` and excluded | Signal endpoint, after each settlement (D-45)                              |
+| `v3_spread`         | Revenue (stretch goal) | Yes                                                                                                          | Not used: no V3 orders are placed (D-42)                                   |
+| `lari_rewards`      | Incentive              | **No.** Protocol emissions, not payments from counterparties                                                 | Not yet recorded (mainnet only)                                            |
+| `lp_gas`            | Cost                   | —                                                                                                            | Range manager: mint, withdraw and approve fees from the transaction record |
+| `venue_fee`         | Cost                   | —                                                                                                            | Range manager: SaucerSwap's mint fee                                       |
+| `treasury_gas`      | Cost                   | —                                                                                                            | `PQTreasury.release` fee from the transaction record                       |
+| `x402_inference`    | Cost                   | —                                                                                                            | Brain: each paid model call, with the settling transaction (D-43)          |
+| `compute`           | Cost                   | —                                                                                                            | Workers Paid plan, $5/month, recorded once a day                           |
+| `treasury_transfer` | Deposit                | No. Capital moving from the treasury to the agent; Risk nets it out of P&L                                   | After each release                                                         |
+
+HCS message fees (about $0.0008 a message) are not recorded per message: each ledger entry would need another entry for its own fee. They show in the agent's HBAR balance and so in the hourly `mark` valuation.
+
+The `mark` entry (hourly, ledger topic) values everything the agent holds in USD and gives P&L over the last hour and day, net of deposits.
 
 Profit and loss is reported in two forms:
 
@@ -92,7 +96,7 @@ See DECISIONS D-03.
 
 ## 6. Capital
 
-- **Mainnet cap.** A hard-coded mainnet capital cap is enforced in code. The value lives in the typed config.
+- **Capital cap.** Risk stops new positions when the agent holds more than the cap. The value is the Worker secret `CAPITAL_CAP_USD`, so the mainnet figure is not in the repository; without it, no new positions are opened (D-47).
 - **Treasury.** Most capital is held in `PQTreasury`.
 - **Operating account.** The agent's operating account holds a small working float. It is topped up by Falcon-authorized releases.
 - **Sizing the float.** It is sized so that releases are infrequent relative to their cost (section 5).
@@ -152,3 +156,17 @@ The "/yr" figures are HBAR of release gas per year.
 
 - **One release for several assets.** Today each asset needs its own release and its own Falcon verification. Paying HBAR and USDC with one signature would halve the gas when both are needed.
 - **Cheaper verification.** The share falls with any cheaper Falcon verification, for example a Hedera precompile or a more efficient verifier. A replacement must accept standard Falcon-512 signatures and pass the same vector tests as the current verifier.
+
+## 8. Paid inputs and the signal
+
+**What a paid input costs.** A Rhizo model call costs 0.003 USDC, or 0.063 HBAR (about $0.0031) when paid in HBAR. The agent pays in HBAR while it has HBAR above its gas floor, and in USDC otherwise. Spending is capped at 0.005 USDC or 0.08 HBAR a call and $0.05 a day on testnet.
+
+**When it is worth it.** The gate buys only when the expected value exceeds 1.5 times the per-call cap (about $0.0075). The expected value is roughly:
+
+`uncertainty × inventory × hourly volatility × 0.5`
+
+For the agent's testnet inventory (about $0.25 of WHBAR and USDC) at 1.2% hourly volatility, with the rules completely unsure (uncertainty 1), this is about $0.0015: below the threshold. A paid opinion becomes worth buying at about **$1,250 of inventory** with the rules unsure, or about $2,500 when they are half sure. So on testnet the agent runs on free data and rules alone, which is the intended behaviour. Fee income is left out of the expected value for now (D-43), so these figures err towards not buying.
+
+**Signal price.** 0.01 USDC or 0.1 HBAR a call (D-45). Serving a signal costs the agent a Durable Object read, and the facilitator pays the settlement fee. So every sale to an outside buyer is almost pure margin. At the price of one model call, 0.003 USDC, three sales would pay for one paid opinion.
+
+_Snapshot, 2026-12-06:_ one test sale (0.1 HBAR, builder account, excluded from revenue) and one operator-forced paid inference (0.063 HBAR, labelled `forced`).
