@@ -38,6 +38,21 @@ Deployed on 2026-12-05 by the same deployer, Hedera account `0.0.11743404`, thro
 
 Gas used: 7.18M in total, at 1,980 gwei (198 tinybar per gas), for 13.6 HBAR.
 
+| `PQTreasury` | [`0x5EF4A1413bf6537C94F0296250cC29edeF1Ce3Ec`](https://repo.sourcify.dev/296/0x5EF4A1413bf6537C94F0296250cC29edeF1Ce3Ec) | `0.0.11757441` | [`0x407b35f1…`](https://hashscan.io/testnet/transaction/0x407b35f1c25404139a17d5ce4b1e7ae2e82b8c7d235b70231ca505c885d43eaf) |
+
+`PQTreasury` was deployed on 2026-12-06, after the operator registered. Its settings:
+
+| Setting           | Value                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator subject  | `0xe207367b562a3025bd2a0fbbfdf42087552eec929d139a371a8c56af37220cbc`                                                                  |
+| Operating account | the agent, `0x4aE06D0935482d213531E271Cce9584821891f21`                                                                               |
+| Payout period     | 86,400 s (1 day)                                                                                                                      |
+| `CHANGE_DELAY`    | 259,200 s (3 days)                                                                                                                    |
+| Payout caps       | 100 HBAR and 100 USDC (`0.0.429274`) per period                                                                                       |
+| Funding           | 10 HBAR ([`0x411baa1a…`](https://hashscan.io/testnet/transaction/0x411baa1afabece99fd29ee8dc3d6b6983647d774e74596d33d249c6923dd6677)) |
+
+**Operator registration.** [`0x842632b2…`](https://hashscan.io/testnet/transaction/0x842632b2f16541f03d33ecc61c3d63e9be978248c760fade74742fc24a1eb98d), 4.05M gas. The primary key fingerprint is `0x4e59d3624fb1485604d33697421e8c35a3667c1d046a8c86270bd14466caae57`.
+
 **Agent accounts and topics**
 
 | What            | ID             | Notes                                                                          |
@@ -50,7 +65,7 @@ Anyone can check both topics: `pnpm --filter @pqm/ops exec tsx src/verify-ledger
 
 ## Checks after deployment
 
-- **Sourcify.** Exact match for all nine contracts.
+- **Sourcify.** Exact match for all ten contracts.
 - **Wiring.** On both chains, `FALCON_VERIFIER()` and `MLDSA_VERIFIER()` return the verifiers listed above, and `RECOVERY_DELAY()` returns 172800.
 - **Verification against the live chains.** `script/CheckDeployment.s.sol` runs against each chain's deployed code, without broadcasting:
   - It stores test keys with the deployed verifiers.

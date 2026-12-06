@@ -833,6 +833,8 @@ Sources:
 - `ZKNOX_falcon`, `ZKNOX_dilithium` and `PQAuthorizer` cost 13.6 HBAR (7.18M gas). Creating the agent account with 30 HBAR cost 31.1 HBAR. The deployer has about 55 HBAR left.
 - The agent's float threshold is lowered from 20 to 10 HBAR, so the smaller balance does not trigger a top-up request at once.
 - HashScan's own Sourcify server now redirects to the main Sourcify server, which supports Hedera testnet (chain 296). Contracts are verified there.
+- The operator's keys were registered on 2026-12-06 (4.05M gas). The primary key fingerprint matched the one the operator read from the signing page before anything was sent.
+- `PQTreasury` was deployed (1.87M gas), verified on Sourcify and funded with 10 HBAR. The deployer has about 35 HBAR left.
 - Addresses, transactions and costs are in `docs/DEPLOYMENTS.md`.
 
 ## D-35 Patch to `@hiero-ledger/sdk` for Workers — Done
@@ -841,7 +843,7 @@ The SDK's browser build hashes transactions with `window.crypto`. Workers have n
 
 - **Fix.** A one-line `pnpm patch` (`patches/@hiero-ledger__sdk@2.91.0.patch`) uses `globalThis.crypto` instead. A global `window` shim was rejected: protobufjs and forge pick their global object by checking for `window`.
 - **Reproducible.** The patch file is in git, `pnpm-workspace.yaml` lists it under `patchedDependencies`, and the lockfile records its hash, so every install (including CI's `--frozen-lockfile`) applies it. `packages/hedera/test/sdk-patch.test.ts` runs the SDK's browser SHA-384 code where `window` is undefined, so an upgrade that drops the patch fails CI.
-- **Upstream.** The bug is still on the SDK's `main` branch, and no issue exists. An issue has been drafted and is waiting for the maintainer's approval before posting.
+- **Upstream.** Reported as [hiero-ledger/hiero-sdk-js#4856](https://github.com/hiero-ledger/hiero-sdk-js/issues/4856) on 2026-12-06, with an offer of a PR. Remove the patch once a release includes the fix.
 - **Deploy note.** Durable Objects kept running the old code for several minutes after the fix was deployed. After a deploy that changes Durable Object code, check one real write before relying on it.
 - **Mirror node.** The topic-message query used `sequencenumber=gt:0`, which the mirror node rejects. It now uses `gte:1`. The unit test had the same wrong URL in its mock, so the test now uses the corrected URL.
 
