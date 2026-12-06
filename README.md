@@ -4,7 +4,7 @@ A self-funding market-making agent on Hedera, secured with post-quantum signatur
 
 > **Testnet only.** Everything runs on Hedera testnet and Ethereum Sepolia. Nothing is deployed to mainnet. See [Scope and limitations](#scope-and-limitations).
 
-**Live demo**
+**Live demo: [pqm-agent.jayden-3af.workers.dev](https://pqm-agent.jayden-3af.workers.dev)**, the agent's landing page with its current state and links to every page below.
 
 | Page                                                                                                                                 | What it shows                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |

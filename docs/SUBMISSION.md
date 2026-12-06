@@ -66,7 +66,8 @@ Quantum computers will eventually break the ECDSA signatures that protect today'
 ## Links
 
 - Repository: https://github.com/FireEyesLabs/post-quantum-markets
-- Live demo (ENS pay-by-name checks): https://pqm-agent.jayden-3af.workers.dev/ens
+- Live demo: https://pqm-agent.jayden-3af.workers.dev
+- ENS pay-by-name checks: https://pqm-agent.jayden-3af.workers.dev/ens
 - Agent status: https://pqm-agent.jayden-3af.workers.dev/status
 - x402 signal: https://pqm-agent.jayden-3af.workers.dev/signal
 - Ledger topic: https://hashscan.io/testnet/topic/0.0.11743477
