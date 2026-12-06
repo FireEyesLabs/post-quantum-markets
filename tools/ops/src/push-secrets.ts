@@ -7,13 +7,7 @@ import { resolve } from "node:path";
 
 import { AGENT_DEV_VARS, log, readEnvFile, REPO } from "./common.js";
 
-const NAMES = [
-  "AGENT_PRIVATE_KEY",
-  "CHECKPOINT_SEED",
-  "ADMIN_TOKEN",
-  "TELEGRAM_BOT_TOKEN",
-  "TELEGRAM_CHAT_ID",
-];
+const NAMES = ["AGENT_PRIVATE_KEY", "CHECKPOINT_SEED", "ADMIN_TOKEN"];
 const all = readEnvFile(AGENT_DEV_VARS);
 const secrets = Object.fromEntries(
   NAMES.filter((n) => all[n] !== undefined).map((n) => [n, all[n]]),

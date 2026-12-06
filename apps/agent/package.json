@@ -16,6 +16,7 @@
     "@pqm/hedera": "workspace:*",
     "@pqm/pq": "workspace:*",
     "@pqm/shared": "workspace:*",
+    "@pqm/strategy": "workspace:*",
     "hono": "4.13.23",
     "viem": "2.58.10"
   },

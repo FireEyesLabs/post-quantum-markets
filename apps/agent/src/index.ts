@@ -43,7 +43,13 @@ app.get("/status", async (c) => {
 
 app.get("/operator", async (c) => {
   const config = loadConfig(c.env);
-  return c.html(operatorPage(config.network, await market(c.env).listRequests()));
+  const m = market(c.env);
+  const [requests, alerts, status] = await Promise.all([
+    m.listRequests(),
+    m.listAlerts(),
+    m.status(),
+  ]);
+  return c.html(operatorPage(config.network, requests, alerts, status));
 });
 
 app.get("/operator/requests/:file{[A-Za-z0-9_-]+\\.json}", async (c) => {
@@ -93,6 +99,14 @@ admin.post("/loop/start", async (c) => {
 });
 admin.post("/loop/stop", async (c) => {
   await market(c.env).stop();
+  return c.json({ ok: true });
+});
+admin.post("/lp/halt", async (c) => {
+  await market(c.env).setLpHalted(true);
+  return c.json({ ok: true });
+});
+admin.post("/lp/resume", async (c) => {
+  await market(c.env).setLpHalted(false);
   return c.json({ ok: true });
 });
 admin.post("/requests", async (c) => {

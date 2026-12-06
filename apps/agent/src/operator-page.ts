@@ -5,13 +5,18 @@
 import { html, raw } from "hono/html";
 import type { HtmlEscapedString } from "hono/utils/html";
 
-import type { StoredRequest } from "./market-maker-do.js";
+import type { Alert } from "./alerts.js";
+import type { LoopStatus, StoredRequest } from "./market-maker-do.js";
 
 const STYLE = raw(`<style>
   body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1f; }
   h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
   .card { border: 1px solid #d0d0d7; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
   .muted { color: #5b5b66; } .ok { color: #116329; } .bad { color: #a40e26; }
+  .alert { border-left: 4px solid #5b5b66; padding: 0.5rem 0.8rem; margin: 0.5rem 0; background: #f6f6f8; }
+  .alert.warning { border-color: #9a6700; } .alert.critical { border-color: #a40e26; }
+  .alert.resolved { opacity: 0.6; }
+  table { border-collapse: collapse; } td { padding: 0.15rem 1rem 0.15rem 0; vertical-align: top; }
   code { font-size: 0.9em; word-break: break-all; } button { font: inherit; padding: 0.3rem 0.8rem; }
 </style>`);
 
@@ -32,20 +37,86 @@ function layout(title: string, body: Page): Page {
     </html>`;
 }
 
+function alertList(alerts: readonly Alert[]): Page {
+  const active = alerts.filter((a) => a.resolvedAt === null);
+  const resolved = alerts.filter((a) => a.resolvedAt !== null).slice(0, 5);
+  return html`${active.length === 0 ? html`<p class="ok">No active alerts.</p>` : ""}
+  ${active.map(
+    (a) =>
+      html`<div class="alert ${a.level}">
+        <strong>${a.level}</strong> ${a.message} <br /><span class="muted"
+          >since ${a.firstSeenAt}${a.count > 1 ? html`, seen ${String(a.count)} times` : ""}</span
+        >
+      </div>`,
+  )}
+  ${resolved.map(
+    (a) =>
+      html`<div class="alert resolved">
+        ${a.message} <span class="muted">resolved ${a.resolvedAt ?? ""}</span>
+      </div>`,
+  )}`;
+}
+
+function loopSummary(status: LoopStatus): Page {
+  const lp = status.lp;
+  const position =
+    lp.position === null
+      ? "none"
+      : `#${lp.position.tokenId}, ticks [${String(lp.position.tickLower)}, ${String(lp.position.tickUpper)})`;
+  return html`<table>
+    <tr>
+      <td>Loop</td>
+      <td>${status.enabled ? "running" : "stopped"}, last tick ${status.lastTickAt ?? "never"}</td>
+    </tr>
+    <tr>
+      <td>Working float</td>
+      <td>
+        ${status.floatTinybars === null ? "unknown" : `${(Number(status.floatTinybars) / 1e8).toFixed(2)} HBAR`}
+      </td>
+    </tr>
+    <tr>
+      <td>Range manager</td>
+      <td>${lp.enabled ? "enabled" : "disabled"}; ${lp.lastDecision ?? "no decision yet"}</td>
+    </tr>
+    <tr>
+      <td>Pool tick</td>
+      <td>${lp.tick === null ? "unknown" : String(lp.tick)}</td>
+    </tr>
+    <tr>
+      <td>Position</td>
+      <td>${position}</td>
+    </tr>
+  </table>`;
+}
+
 export function operatorPage(
   network: string,
   requests: readonly { id: string; request: StoredRequest }[],
+  alerts: readonly Alert[] = [],
+  status?: LoopStatus,
 ): Page {
-  const pending = requests.filter((r) => r.request.status === "pending");
+  // Oldest first: queued requests must be submitted in nonce order.
+  const pending = requests
+    .filter((r) => r.request.status === "pending")
+    .sort((a, b) => a.request.createdAt.localeCompare(b.request.createdAt));
   const done = requests.filter((r) => r.request.status !== "pending").slice(0, 10);
   return layout(
     "Operator inbox",
     html`<h1>Operator inbox (Hedera ${network})</h1>
+      <h2>Alerts</h2>
+      ${alertList(alerts)}
+      ${
+        status === undefined
+          ? ""
+          : html`<h2>Agent</h2>
+              ${loopSummary(status)}`
+      }
+      <h2>Waiting for your signature</h2>
       <p class="muted">
         Download a request, open it in the offline signing tool, then upload the signature file the
-        tool saves. The agent checks the signature by simulation before it sends anything.
+        tool saves. The agent checks the signature by simulation before it sends anything. Queued
+        requests use consecutive nonces: upload them in the order shown.
       </p>
-      <h2>Waiting for your signature</h2>
       ${pending.length === 0 ? html`<p class="muted">Nothing to sign.</p>` : ""}
       ${pending.map(
         ({ id, request }) =>

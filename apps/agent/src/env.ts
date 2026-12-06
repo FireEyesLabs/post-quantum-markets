@@ -15,8 +15,6 @@ export interface Env {
   readonly CHECKPOINT_SEED?: string;
   /** Bearer token for the admin endpoints. */
   readonly ADMIN_TOKEN?: string;
-  readonly TELEGRAM_BOT_TOKEN?: string;
-  readonly TELEGRAM_CHAT_ID?: string;
 }
 
 const CONFIGS: Readonly<Record<string, unknown>> = { testnet };
