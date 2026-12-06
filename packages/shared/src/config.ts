@@ -71,6 +71,43 @@ export const networkConfigSchema = z.object({
     /** Size of a top-up request (tinybars). */
     topUpTinybar: decimalString,
   }),
+  /** SaucerSwap V2 entities (D-03). Entity IDs, converted to long-zero addresses when used. */
+  saucerswapV2: z
+    .object({
+      factory: entityId,
+      positionManager: entityId,
+      swapRouter: entityId,
+      /** The WHBAR HTS token, which stands for HBAR in pool parameters. */
+      whbarToken: entityId,
+      /** The HTS NFT collection of position NFTs; the agent must be associated with it. */
+      lpNftToken: entityId,
+      /** The pool the range manager provides to, and its fee tier (hundredths of a basis point). */
+      pool: address,
+      fee: z.number().int().positive(),
+    })
+    .nullable(),
+  /** The range manager's policy and limits (D-39). */
+  lp: z.object({
+    enabled: z.boolean(),
+    halfWidthTicks: z.number().int().positive(),
+    maxDistanceTicks: z.number().int().min(0),
+    staleMinSeconds: z.number().int().min(0),
+    cooldownSeconds: z.number().int().min(0),
+    maxRebalancesPerDay: z.number().int().min(0),
+    slippageBps: z.number().int().min(0).max(5_000),
+    /** HBAR the operating account always keeps for gas and HCS fees (tinybars). */
+    reserveTinybar: decimalString,
+    /** Most HBAR committed to a position (tinybars). */
+    maxHbarTinybar: decimalString,
+    /** Most of the pool's other token committed to a position (smallest units). */
+    maxOtherToken: decimalString,
+    /** Below these amounts a side is treated as empty, so dust does not shape the range. */
+    minHbarTinybar: decimalString,
+    minOtherToken: decimalString,
+    /** Gas limit caps; the actual limit is sized from a simulation. */
+    mintGasCap: z.number().int().positive(),
+    withdrawGasCap: z.number().int().positive(),
+  }),
   costs: z.object({
     /** Workers Paid plan, amortised per day, in USD (D-02). */
     computeUsdPerDay: z.string().regex(/^\d+(\.\d+)?$/),

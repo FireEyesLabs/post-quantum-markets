@@ -48,6 +48,31 @@
     "floatMinimumTinybar": "1000000000",
     "topUpTinybar": "500000000"
   },
+  "saucerswapV2": {
+    "factory": "0.0.1197038",
+    "positionManager": "0.0.1308184",
+    "swapRouter": "0.0.1414040",
+    "whbarToken": "0.0.15058",
+    "lpNftToken": "0.0.1310436",
+    "pool": "0x80A50F005517fF37550A9315FD8Cd790B2bD1860",
+    "fee": 1500
+  },
+  "lp": {
+    "enabled": false,
+    "halfWidthTicks": 600,
+    "maxDistanceTicks": 150,
+    "staleMinSeconds": 600,
+    "cooldownSeconds": 3600,
+    "maxRebalancesPerDay": 6,
+    "slippageBps": 100,
+    "reserveTinybar": "1000000000",
+    "maxHbarTinybar": "500000000",
+    "maxOtherToken": "1000000",
+    "minHbarTinybar": "20000000",
+    "minOtherToken": "1000",
+    "mintGasCap": 1100000,
+    "withdrawGasCap": 800000
+  },
   "costs": {
     "computeUsdPerDay": "0.1667"
   }

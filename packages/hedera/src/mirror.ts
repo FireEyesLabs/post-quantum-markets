@@ -129,17 +129,75 @@ export class MirrorClient {
     return out;
   }
 
-  /** Read-only contract call simulated by the mirror node on Hedera's own EVM. */
-  async call(to: Address, data: Hex, from?: Address, gas = 15_000_000): Promise<Hex> {
+  /**
+   * Contract call simulated by the mirror node on Hedera's own EVM; nothing is sent. `value` is in
+   * tinybars. Throws `MirrorError` with the revert data if the call would revert.
+   */
+  async call(to: Address, data: Hex, from?: Address, gas = 15_000_000, value = 0n): Promise<Hex> {
+    return this.contractCall({ to, data, from, gas, value: Number(value), estimate: false });
+  }
+
+  /** Gas the mirror node estimates for a call, by simulation. */
+  async estimateGas(to: Address, data: Hex, from: Address, value = 0n): Promise<bigint> {
+    return BigInt(
+      await this.contractCall({ to, data, from, value: Number(value), estimate: true }),
+    );
+  }
+
+  private async contractCall(body: Record<string, unknown>): Promise<Hex> {
     const response = await this.fetcher(`${this.baseUrl}/api/v1/contracts/call`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ to, data, from, gas, block: "latest", estimate: false }),
+      body: JSON.stringify({ block: "latest", ...body }),
     });
     if (!response.ok) {
       throw new MirrorError(response.status, `contracts/call: ${await response.text()}`);
     }
     return ((await response.json()) as { result: Hex }).result;
+  }
+
+  /** Current HBAR exchange rate: how many US cents one HBAR is worth, as a fraction. */
+  async getExchangeRate(): Promise<{ centEquivalent: bigint; hbarEquivalent: bigint }> {
+    const raw = await this.get<{
+      current_rate: { cent_equivalent: number; hbar_equivalent: number };
+    }>("/api/v1/network/exchangerate");
+    return {
+      centEquivalent: BigInt(raw.current_rate.cent_equivalent),
+      hbarEquivalent: BigInt(raw.current_rate.hbar_equivalent),
+    };
+  }
+
+  /** Serial numbers of the NFTs of `tokenId` that `accountId` holds. */
+  async getAccountNftSerials(accountId: string, tokenId: string): Promise<bigint[]> {
+    const raw = await this.get<{ nfts: { serial_number: number }[] }>(
+      `/api/v1/accounts/${accountId}/nfts?token.id=${tokenId}&limit=100`,
+    );
+    return raw.nfts.map((n) => BigInt(n.serial_number));
+  }
+
+  /** The fungible-token allowance `ownerId` has granted `spenderId` (0 if none). */
+  async getTokenAllowance(ownerId: string, tokenId: string, spenderId: string): Promise<bigint> {
+    const raw = await this.get<{ allowances: { amount: number; spender: string }[] }>(
+      `/api/v1/accounts/${ownerId}/allowances/tokens?token.id=${tokenId}&spender.id=${spenderId}`,
+    );
+    return BigInt(raw.allowances.find((a) => a.spender === spenderId)?.amount ?? 0);
+  }
+
+  /**
+   * The HBAR fee charged for an EVM transaction, by hash: the fee on its Hedera record, which
+   * includes the gas actually charged (at least 80% of the gas limit on Hedera).
+   */
+  async getEvmTransactionFee(hash: Hex): Promise<{ result: string; chargedFeeTinybars: bigint }> {
+    const result = await this.get<{ timestamp: string; result: string }>(
+      `/api/v1/contracts/results/${hash}`,
+    );
+    const raw = await this.get<{ transactions: { charged_tx_fee: number; name: string }[] }>(
+      `/api/v1/transactions?timestamp=${result.timestamp}`,
+    );
+    const tx =
+      raw.transactions.find((t) => t.name === "ETHEREUMTRANSACTION") ?? raw.transactions[0];
+    if (tx === undefined) throw new MirrorError(404, `no record for ${hash}`);
+    return { result: result.result, chargedFeeTinybars: BigInt(tx.charged_tx_fee) };
   }
 
   /** Fee and result of a transaction, by its Hedera transaction ID (`0.0.N-sss-nnn`). */

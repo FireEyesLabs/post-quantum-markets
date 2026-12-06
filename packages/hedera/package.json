@@ -16,6 +16,7 @@
     "@hiero-ledger/sdk": "2.91.0",
     "@pqm/pq": "workspace:*",
     "@pqm/shared": "workspace:*",
+    "@pqm/strategy": "workspace:*",
     "viem": "2.58.10"
   }
 }
