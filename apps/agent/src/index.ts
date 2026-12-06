@@ -209,6 +209,18 @@ const roleParam = (c: Context<{ Bindings: Env }>): TopicRole | undefined => {
   const role = c.req.param("role");
   return role !== undefined && isRole(role) ? role : undefined;
 };
+// A builder's direct HBAR deposit: netted out of P&L and logged as a deposit, never revenue.
+admin.post("/deposit", async (c) => {
+  const body = await c.req.json<{ tinybars?: unknown; tx?: unknown; note?: unknown }>();
+  if (typeof body.tinybars !== "string" || !/^\d+$/.test(body.tinybars)) {
+    return c.json({ error: "tinybars must be a decimal string" }, 400);
+  }
+  if (typeof body.tx !== "string" || body.tx.length === 0) {
+    return c.json({ error: "tx is required" }, 400);
+  }
+  const note = typeof body.note === "string" ? body.note : "builder deposit";
+  return c.json(await market(c.env).recordDeposit(BigInt(body.tinybars), body.tx, note));
+});
 admin.post("/ledger/:role/entries", async (c) => {
   const role = roleParam(c);
   if (role === undefined) return c.notFound();

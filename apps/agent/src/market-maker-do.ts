@@ -510,6 +510,27 @@ export class MarketMakerDO extends DurableObject<Env> {
    * Records an x402 signal sale. Sales from the builder's own accounts are labelled as tests
    * and excluded from counterparty revenue (brief §2).
    */
+  /**
+   * Records a builder's direct deposit into the agent's account: netted out of P&L like a
+   * treasury release, and logged on the ledger so it is never read as revenue.
+   */
+  async recordDeposit(tinybars: bigint, tx: string, note: string): Promise<{ usd: number }> {
+    const last = await this.ctx.storage.get<BrainLast>("brainLast");
+    const memory = (await this.ctx.storage.get<BrainMemory>("brainMemory")) ?? EMPTY_BRAIN_MEMORY;
+    const usd = (Number(tinybars) / 1e8) * (last?.hbarUsd ?? 0);
+    await this.ctx.storage.put("brainMemory", { ...memory, inflowsUsd: memory.inflowsUsd + usd });
+    if (this.config.topics.ledger !== null) {
+      await this.log("ledger", "deposit", {
+        category: "builder_deposit",
+        amountTinybars: tinybars.toString(),
+        usd: usd.toFixed(6),
+        note,
+        tx,
+      });
+    }
+    return { usd };
+  }
+
   async recordSale(sale: {
     payer: string | null;
     asset: string;
