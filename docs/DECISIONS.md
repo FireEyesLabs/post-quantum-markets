@@ -896,15 +896,28 @@ The signing page saves `pqm-primary-falcon512.key.json`, `pqm-backup-mldsa44.key
 - **Rebalancing waits for staleness, not just leaving the range.** A one-sided range sits just outside the price by design, and a filled ask range becomes a bid range. A position is stale only when the price is more than `maxDistanceTicks` (150) from its nearest edge. It is then replaced after `staleMinSeconds` (10 minutes), at most once per `cooldownSeconds` (1 hour) and `maxRebalancesPerDay` (6) times a day. Each rebalance costs a mint fee (about $0.05) and gas (about 1.2 HBAR on testnet), so the limits bound that cost. M4 adds a cost-benefit gate.
 - **Chain state, not memory.** Each step reads the pool, the agent's position NFTs and its balances from the mirror node. The Durable Object keeps only timers. After any transaction the manager waits 60 seconds (`SETTLE_SECONDS`) for the mirror node, so a mint whose result was missed cannot be repeated.
 - **One transaction per step.** A rebalance withdraws in one step and opens the new range in a later one, from the balances the mirror node then shows.
-- **HBAR stays native.** The mint sends HBAR as `msg.value` and ends with `refundETH`. The withdrawal is one `multicall`: `decreaseLiquidity`, `collect` into the manager, then `unwrapWHBAR` and `sweepToken` to the agent. The agent never holds WHBAR. The empty NFT is kept, not burned, so its history stays readable and no NFT allowance is needed.
-- **Limits.** A reserve of 10 HBAR always stays in the operating account for gas and HCS. At most 5 HBAR and 1 USDC go into a position. The USDC allowance to the position manager is bounded at ten positions' worth, not unlimited.
-- **Gas.** Hedera charges at least 80% of the gas limit. Calls are simulated on the mirror node and sent with the estimate plus 20%. The exception is the mint: the mirror node cannot simulate the HTS NFT mint inside it (`INVALID_NFT_ID`), so it is sent with a fixed 1.1M limit. A real mint used 673,373 gas.
+- **The HBAR side is held as WHBAR between positions.** The first position is paid with native HBAR (`msg.value`, then `refundETH`). A withdrawal is one `multicall` of `decreaseLiquidity` and `collect` straight to the agent, so the HBAR side comes back as WHBAR. Later positions are minted from that WHBAR by allowance, and only the mint fee is sent as HBAR. Native HBAR stays as the gas float, which the treasury tops up.
+  - **Why not collect into the position manager** and pay out with `unwrapWHBAR` and `sweepToken`, as SaucerSwap's guide does: on testnet the manager is not associated with the pool's USDC token, so `collect` fails with `TOKEN_NOT_ASSOCIATED_TO_ACCOUNT`.
+  - **Why not unwrap after every withdrawal:** `unwrapWhbar` through SaucerSwap's WhbarHelper costs about 810,000 gas (about 1.2 HBAR), a quarter of a rebalance's cost. The ops tool can still unwrap to wind down (`lp.ts unwrap`).
+  - The position manager pays WHBAR from its own HBAR balance when that balance covers the amount, which would spend the mint fee. So WHBAR funds a position only when it exceeds the fee.
+- **The empty NFT is kept**, not burned, so its history stays readable and no NFT allowance is needed.
+- **Limits.** A reserve of 10 HBAR always stays in the operating account for gas and HCS. At most 5 HBAR (or WHBAR) and 1 USDC go into a position. Allowances to the position manager (USDC and WHBAR) are bounded at ten positions' worth, never unlimited.
+- **Gas.** Hedera charges at least 80% of the gas limit. Calls are simulated on the mirror node and sent with the estimate plus 20%. The exception is the mint: the mirror node cannot simulate the HTS NFT mint inside it (`INVALID_NFT_ID`), so it is sent with a fixed 1.1M limit. HTS operations through the EVM are priced from the HTS fee, not the EVM work: an `approve` used about 727,000 gas.
 
 **Ledger entries.** `lp.open`, `lp.withdraw` and `lp.approve` on the decisions topic. On the ledger topic: `cost` with `lp_gas` (the HBAR fee from the transaction's Hedera record) and `venue_fee` (the factory's mint fee in US tinycents), and `revenue` with `lp_fees`. Fees are what `Collect` returned minus the principal `DecreaseLiquidity` released.
 
 **Test flow on testnet.** The ops tool `tools/ops/src/lp.ts` runs the same `RangeManager` outside the Worker (`status`, `step --simulate`, `step`). Its `swap` command lets the testnet deployer trade in the pool, standing in for outside flow so that a range can be crossed on demand.
 
-**Measured.** First mint, position #551 (ask range, ticks −76350 to −75750, 5 HBAR): 673,373 gas, 1.17 HBAR fee, mint fee 1.02 HBAR; the 5% fee margin was refunded in the same transaction. Transaction `0x8c107126…`.
+**Measured on testnet (2026-12-06).**
+
+| Step                                            | Who                  | Gas used | HBAR fee | Notes                                                                                        |
+| ----------------------------------------------- | -------------------- | -------- | -------- | -------------------------------------------------------------------------------------------- |
+| Mint #551, ask range −76350 to −75750, 5 HBAR   | ops tool (same code) | 673,373  | 1.17     | Plus the mint fee, 1.02 HBAR ($0.05). The 5% fee margin was refunded in the same transaction |
+| Withdraw #551 (operator halt)                   | Worker               | 240,353  | 0.42     | Returned 3.63 WHBAR and 0.0667 USDC: outside flow had bought about 1.37 HBAR from the range  |
+| Approve USDC, then WHBAR, for the manager       | Worker               | 726,816  | 1.26     | Each; one-time                                                                               |
+| Mint #552, centred −76800 to −75570, from WHBAR | Worker               | 704,164  | 1.23     | Plus the mint fee                                                                            |
+
+Position #551 earned 100 units (0.0001 USDC) of swap fees, recorded as `lp_fees` revenue. A full rebalance (withdraw and mint) costs about 1.65 HBAR of gas plus the $0.05 mint fee, about $0.13 in total at the current rate; that is the bar the M4 cost-benefit gate must clear.
 
 ## D-40 Operator alerts on the operator page — Done
 
