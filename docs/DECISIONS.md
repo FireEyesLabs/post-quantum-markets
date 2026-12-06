@@ -67,6 +67,7 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-49 | Agent names, records and pay-by-name (M5)                | Done                    | `pqmarkets.eth` held by the operator's account; agents edit only their own records; signed records checked before paying                                                               |
 | D-50 | Code deposit costs 1,530 gas per byte on Sepolia         | Done                    | EIP-8037 explains 8.7M gas per `PQAccount` on Sepolia against 1.2M in Foundry                                                                                                          |
 | D-51 | The Uniswap v4 hook (M6) is cut                          | Done                    | Not deliverable with tests and a deployment in the time left; no Uniswap claims remain                                                                                                 |
+| D-52 | The Brain reviews the open position after each run       | Done                    | Replaces a position whose width or centre differs from the Brain's choice by more than a quarter of its width; logged as `brain.review`                                                |
 
 ---
 
@@ -1100,6 +1101,12 @@ Consequences: each subject registration (an SSTORE2 key pointer of about 1 KB, p
 ## D-51 The Uniswap v4 hook (M6) is cut — Done
 
 On 2026-12-06, with three hours left in the hackathon, the maintainer froze scope and allowed M6 only if the hook could be deployed to Unichain Sepolia and pass its tests within 45 minutes. No hook code existed yet: v4 dependencies, hook address mining, the hook itself, its tests and the deployment would not fit reliably in that window. The milestone is cut. Only `PQAuthorizer` (and its verifiers) remains deployed on Unichain Sepolia. The README and the prize checklist no longer claim a Uniswap integration, and no `FEEDBACK.md` is written.
+
+## D-52 The Brain reviews the open position after each run — Done
+
+Position #552 was opened by the range manager's rules before the Brain existed, and the range manager replaced a position only when the price left it. After each Brain run, the next range-manager step now compares the open position with the range the Brain would choose for the current regime (its half-width and centre offset). If the half-width or the centre differs by more than a quarter of the chosen half-width, and Risk allows new positions and the rebalance cooldown and daily limit allow it, the position is withdrawn and reopened at the chosen range. Otherwise it is kept. Either way a `brain.review` entry on the decisions topic records the inputs, the comparison, Risk's verdict and the transactions. A quarter of the width keeps small drifts from costing a mint fee.
+
+First result, 2026-12-06: in the volatile regime the Brain chose a half-width of 1,515 ticks against #552's 615 (threshold 375), so #552 was withdrawn (`0xd4fec039…`) and #562 opened at [-77580, -74550] (`0xceb9dd00…`).
 
 ## Changes accepted on 2026-12-05
 
