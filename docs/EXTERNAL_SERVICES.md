@@ -114,9 +114,8 @@ Sources:
 
 ## 7. Notifications
 
-| Service          | Use                                                                                                                                              | Cost | Status                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | --------------------------------------------------------- |
-| Telegram Bot API | Asks the operator to approve large moves. The approval itself is a Falcon signature verified by `PQAuthorizer`; Telegram only carries the notice | Free | Planned (M4/M7). The bot token is kept in a Worker secret |
+| Service | Use | Cost | Status |
+| ------- | --- | ---- | ------ |
 
 ## 8. Libraries pinned to specific commits (not services, but external code)
 

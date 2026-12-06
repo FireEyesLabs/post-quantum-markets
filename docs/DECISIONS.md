@@ -49,6 +49,14 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-31 | Operator key custody and signing tool                    | Accepted                | The treasury key stays offline with the operator. Proposed tool: a single offline HTML page                                                                                            |
 | D-32 | Operating-account timelock and recovery pause            | Done                    | Operating-account changes wait `CHANGE_DELAY`. A pending recovery pauses all payouts until it is finalized or cancelled                                                                |
 | D-33 | Testnet deployments (M1)                                 | Done                    | Verifiers and `PQAuthorizer` are live on Sepolia and Unichain Sepolia, with exact Sourcify matches. See `docs/DEPLOYMENTS.md`                                                          |
+| D-34 | Hedera testnet budget and deployment (M2)                | Done                    | Contracts, operator registration and the first Falcon-authorized release are live on Hedera testnet. See `docs/DEPLOYMENTS.md`                                                         |
+| D-35 | Patch to `@hiero-ledger/sdk` for Workers                 | Done                    | A one-line `pnpm patch` replaces `window.crypto` with `globalThis.crypto`. Reported upstream                                                                                           |
+| D-36 | Ledger corrections and at-most-once costs                | Done                    | Costs are recorded at most once; duplicates are voided by correction entries                                                                                                           |
+| D-37 | Operator key files kept out of git                       | Done                    | `.gitignore` and CI both refuse operator key files                                                                                                                                     |
+| D-38 | Agent identity written directly over HCS (M2)            | Done                    | HCS-14 UAID and an HCS-11 profile stored as an HCS-1 file, written with the agent's own key                                                                                            |
+| D-39 | V2 range manager (M3)                                    | Done                    | An inventory-aware range on SaucerSwap V2 USDC/HBAR 0.15%. Every step re-reads the chain, so a lost state cannot cause a second mint                                                   |
+| D-40 | Operator alerts on the operator page                     | Done                    | Telegram is dropped. Alerts are kept in the market Durable Object and shown on the operator page                                                                                       |
+| D-41 | Queued signing requests                                  | Done                    | Pending requests take consecutive nonces, so the operator can sign several in one session. Stale ones are marked expired                                                               |
 
 ---
 
@@ -876,6 +884,43 @@ The signing page saves `pqm-primary-falcon512.key.json`, `pqm-backup-mldsa44.key
   - The standards SDK's `fetchProfileByAccountId`, which reads through Kiloscribe's public CDN, returns the profile with the expected UAID.
   - Rebuilding the file from the mirror node gives a SHA-256 that matches the topic memo.
 - **Cost.** About 0.46 HBAR for the topic, three messages and the memo update, paid by the agent.
+
+## D-39 V2 range manager (M3) — Done
+
+**Venue on testnet.** SaucerSwap V2 testnet has a USDC/HBAR 0.15% pool (`0x80A5…1860`, tick spacing 30). token0 is WHBAR and token1 is testnet USDC (`0.0.429274`). It holds about 13 HBAR and 0.19 USDC, so it is thin, but it is traded: an outside account (probably an arbitrage bot) moved the price back within 25 seconds of the deployer's test swap.
+
+**Design.**
+
+- **Pure policy** in `@pqm/strategy`: exact ports of Uniswap's `TickMath` and `LiquidityAmounts` in `bigint`, checked against Uniswap's published values and the live pool's `slot0`.
+- **The range follows the inventory.** With both tokens it centres a range on the price (±600 ticks, about ±6%). With HBAR only it places an _ask_ range just above the price, which sells HBAR as the price rises. With USDC only it places a _bid_ range just below. It never swaps to rebalance its inventory: a swap would pay the pool fee and, on a thin pool, move the price against itself.
+- **Rebalancing waits for staleness, not just leaving the range.** A one-sided range sits just outside the price by design, and a filled ask range becomes a bid range. A position is stale only when the price is more than `maxDistanceTicks` (150) from its nearest edge. It is then replaced after `staleMinSeconds` (10 minutes), at most once per `cooldownSeconds` (1 hour) and `maxRebalancesPerDay` (6) times a day. Each rebalance costs a mint fee (about $0.05) and gas (about 1.2 HBAR on testnet), so the limits bound that cost. M4 adds a cost-benefit gate.
+- **Chain state, not memory.** Each step reads the pool, the agent's position NFTs and its balances from the mirror node. The Durable Object keeps only timers. After any transaction the manager waits 60 seconds (`SETTLE_SECONDS`) for the mirror node, so a mint whose result was missed cannot be repeated.
+- **One transaction per step.** A rebalance withdraws in one step and opens the new range in a later one, from the balances the mirror node then shows.
+- **HBAR stays native.** The mint sends HBAR as `msg.value` and ends with `refundETH`. The withdrawal is one `multicall`: `decreaseLiquidity`, `collect` into the manager, then `unwrapWHBAR` and `sweepToken` to the agent. The agent never holds WHBAR. The empty NFT is kept, not burned, so its history stays readable and no NFT allowance is needed.
+- **Limits.** A reserve of 10 HBAR always stays in the operating account for gas and HCS. At most 5 HBAR and 1 USDC go into a position. The USDC allowance to the position manager is bounded at ten positions' worth, not unlimited.
+- **Gas.** Hedera charges at least 80% of the gas limit. Calls are simulated on the mirror node and sent with the estimate plus 20%. The exception is the mint: the mirror node cannot simulate the HTS NFT mint inside it (`INVALID_NFT_ID`), so it is sent with a fixed 1.1M limit. A real mint used 673,373 gas.
+
+**Ledger entries.** `lp.open`, `lp.withdraw` and `lp.approve` on the decisions topic. On the ledger topic: `cost` with `lp_gas` (the HBAR fee from the transaction's Hedera record) and `venue_fee` (the factory's mint fee in US tinycents), and `revenue` with `lp_fees`. Fees are what `Collect` returned minus the principal `DecreaseLiquidity` released.
+
+**Test flow on testnet.** The ops tool `tools/ops/src/lp.ts` runs the same `RangeManager` outside the Worker (`status`, `step --simulate`, `step`). Its `swap` command lets the testnet deployer trade in the pool, standing in for outside flow so that a range can be crossed on demand.
+
+**Measured.** First mint, position #551 (ask range, ticks −76350 to −75750, 5 HBAR): 673,373 gas, 1.17 HBAR fee, mint fee 1.02 HBAR; the 5% fee margin was refunded in the same transaction. Transaction `0x8c107126…`.
+
+## D-40 Operator alerts on the operator page — Done
+
+The maintainer asked for alerts on the operator page instead of Telegram. Telegram code and secrets are removed.
+
+- Alerts live in the market Durable Object. Each has a stable key (`float-low`, `loop-error`, `lp-error`, `lp-halted`, `request-<id>`), so a lasting condition refreshes one alert and counts repeats instead of adding new ones. Clearing the condition marks the alert resolved. The 20 most recent resolved alerts are kept.
+- The operator page lists active alerts by severity, then recent resolved ones, then a summary of the loop, the float and the range manager.
+- The page is public, like the HCS ledger it summarises. It shows no secrets; error messages come from the mirror node and the relay.
+
+## D-41 Queued signing requests — Done
+
+The maintainer will sign treasury requests in batches. Previously every pending request took the operator's current on-chain nonce, so only one of them could ever be used.
+
+- A new request takes the next nonce after the highest pending one. The operator page lists pending requests oldest first, which is nonce order, and they must be uploaded in that order: the treasury rejects a nonce out of turn, and the agent's simulation catches it before any gas is spent.
+- Each tick, a pending request whose nonce is below the operator's on-chain nonce is marked `expired`, since its signature can never be used.
+- The agent still creates at most one automatic top-up at a time. More can be queued through the admin endpoint.
 
 ## Changes accepted on 2026-12-05
 
