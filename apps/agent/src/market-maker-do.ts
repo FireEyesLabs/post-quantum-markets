@@ -184,7 +184,8 @@ export class MarketMakerDO extends DurableObject<Env> {
         const topic = this.config.topics[event.role];
         if (topic !== null) await this.log(event.role, event.kind, event.data);
       }
-      await this.alerts.clear("lp-error");
+      // A settling step proves nothing: after an error the manager waits before trying again.
+      if (result.decision.kind !== "settling") await this.alerts.clear("lp-error");
     } catch (error) {
       console.error("range manager step failed", error);
       // A failed transaction may still have landed; wait for the mirror node before retrying.
