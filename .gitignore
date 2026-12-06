@@ -52,3 +52,6 @@ contracts/broadcast/**/dry-run/
 *.log
 contracts/broadcast/**/*.lock
 contracts/broadcast/**/run-[0-9]*.json
+
+# Claude Code local settings
+.claude/settings.local.json
