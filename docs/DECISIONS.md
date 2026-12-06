@@ -64,6 +64,9 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-46 | The public hostname is one config value                  | Done                    | The operator chose the existing `workers.dev` address; `agent.publicUrl` drives every endpoint record, the x402 listing and the demo links                                             |
 | D-47 | Capital cap as a secret, failing closed                  | Done                    | `CAPITAL_CAP_USD` is a Worker secret. Without it the agent opens no new positions                                                                                                      |
 | D-48 | ENSv2 integration details (M5)                           | Done                    | Exact flows for registering, subregistries, per-agent resolvers and role checks, read from contracts-v2 v1.0.1 and checked on Sepolia                                                  |
+| D-49 | Agent names, records and pay-by-name (M5)                | Done                    | `pqmarkets.eth` held by the operator's account; agents edit only their own records; signed records checked before paying                                                               |
+| D-50 | Code deposit costs 1,530 gas per byte on Sepolia         | Done                    | EIP-8037 explains 8.7M gas per `PQAccount` on Sepolia against 1.2M in Foundry                                                                                                          |
+| D-51 | The Uniswap v4 hook (M6) is cut                          | Done                    | Not deliverable with tests and a deployment in the time left; no Uniswap claims remain                                                                                                 |
 
 ---
 
@@ -1093,6 +1096,10 @@ Creating one `PQAccount` cost 9,009,303 gas on Sepolia on 2026-12-06 (transactio
 1,530 gas per byte is the code deposit price of [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) (state creation gas cost increase), part of the Glamsterdam upgrade and live on Sepolia. The previous price was 200 gas per byte. Foundry's local EVM still prices code at 200 gas per byte, so it is not a measurement error and there is no local configuration to fix. Local gas reports understate deployment costs on Sepolia, and on mainnet once Glamsterdam activates there; call costs are unaffected.
 
 Consequences: each subject registration (an SSTORE2 key pointer of about 1 KB, plus a Falcon verification) costs about 5.6M gas, and each resolver with its initial records about 14.6M. At Sepolia's 0.001 gwei this is negligible. Before mainnet, accounts become minimal proxies (Backlog).
+
+## D-51 The Uniswap v4 hook (M6) is cut — Done
+
+On 2026-12-06, with three hours left in the hackathon, the maintainer froze scope and allowed M6 only if the hook could be deployed to Unichain Sepolia and pass its tests within 45 minutes. No hook code existed yet: v4 dependencies, hook address mining, the hook itself, its tests and the deployment would not fit reliably in that window. The milestone is cut. Only `PQAuthorizer` (and its verifiers) remains deployed on Unichain Sepolia. The README and the prize checklist no longer claim a Uniswap integration, and no `FEEDBACK.md` is written.
 
 ## Changes accepted on 2026-12-05
 
