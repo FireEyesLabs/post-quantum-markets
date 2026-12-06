@@ -1,0 +1,18 @@
+{
+  "name": "@pqm/ens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quantum-safe agent names on ENSv2 for Post-Quantum Markets: record formats and the pay-by-name checks",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  }
+}
