@@ -4,6 +4,7 @@
  *   lp.ts status              Pool, position, balances and the decision the agent would take.
  *   lp.ts step [--simulate]   One real step as the agent. With --simulate, each transaction is
  *                             simulated by the mirror node and nothing is sent.
+ *   lp.ts unwrap              Turns all of the agent's WHBAR back into HBAR (to wind down).
  *   lp.ts swap <hbar|usdc> <amount>
  *                             The testnet deployer swaps in the pool, standing in for outside
  *                             flow so a range can be crossed and rebalanced (D-39).
@@ -126,6 +127,11 @@ if (command === "status") {
   log(`decision: ${json(result.decision)}`);
   log(`events: ${json(result.events)}`);
   if (!simulateOnly) writeFileSync(MEMORY_PATH, json(result.memory));
+} else if (command === "unwrap") {
+  const m = manager(sender);
+  const { whbar } = await m.snapshot();
+  if (whbar === 0n) throw new Error("no WHBAR to unwrap");
+  log(`events: ${json(await m.unwrap(whbar))}`);
 } else if (command === "swap") {
   const [side, amountText] = args;
   if ((side !== "hbar" && side !== "usdc") || amountText === undefined) {
@@ -151,6 +157,7 @@ if (command === "status") {
       positionManager: entityIdToAddress(venue.positionManager),
       swapRouter: entityIdToAddress(venue.swapRouter),
       whbarToken: whbar,
+      whbarHelper: entityIdToAddress(venue.whbarHelper),
       pool: venue.pool,
     },
     {
@@ -167,5 +174,5 @@ if (command === "status") {
   const sent = await sendCall(clients, mirror, call, { cap: 1_000_000n });
   log(`swap: ${sent.status} ${sent.hash} fee=${formatUnits(sent.feeTinybars ?? 0n, 8)} HBAR`);
 } else {
-  throw new Error("usage: lp.ts status | step [--simulate] | swap <hbar|usdc> <amount>");
+  throw new Error("usage: lp.ts status | step [--simulate] | unwrap | swap <hbar|usdc> <amount>");
 }

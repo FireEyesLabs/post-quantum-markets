@@ -79,6 +79,8 @@ export const networkConfigSchema = z.object({
       swapRouter: entityId,
       /** The WHBAR HTS token, which stands for HBAR in pool parameters. */
       whbarToken: entityId,
+      /** SaucerSwap's WhbarHelper contract, which unwraps WHBAR to HBAR. */
+      whbarHelper: entityId,
       /** The HTS NFT collection of position NFTs; the agent must be associated with it. */
       lpNftToken: entityId,
       /** The pool the range manager provides to, and its fee tier (hundredths of a basis point). */

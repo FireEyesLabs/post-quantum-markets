@@ -9,7 +9,6 @@ import {
   encodeFunctionData,
   encodePacked,
   parseAbi,
-  zeroAddress,
   type Abi,
   type Address,
   type Hex,
@@ -67,6 +66,8 @@ export interface SaucerSwapAddresses {
   readonly swapRouter: Address;
   /** The WHBAR HTS token, which stands for HBAR in pool and position parameters. */
   readonly whbarToken: Address;
+  /** SaucerSwap's WhbarHelper, which unwraps WHBAR to HBAR for an account. */
+  readonly whbarHelper: Address;
   readonly pool: Address;
 }
 
@@ -220,6 +221,8 @@ export function buildMint(
     readonly deadline: bigint;
   },
   mintFeeTinybars: bigint,
+  /** True to pay the HBAR side as native HBAR; false when the caller pays WHBAR by allowance. */
+  hbarAsValue = true,
 ): MintCall {
   const mint = encodeFunctionData({
     abi: positionManagerAbi,
@@ -227,11 +230,13 @@ export function buildMint(
     args: [{ token0: pool.token0, token1: pool.token1, fee: pool.fee, ...params }],
   });
   const refund = encodeFunctionData({ abi: positionManagerAbi, functionName: "refundETH" });
-  const hbarSide = isHbar(addresses, pool.token0)
-    ? params.amount0Desired
-    : isHbar(addresses, pool.token1)
-      ? params.amount1Desired
-      : 0n;
+  const hbarSide = !hbarAsValue
+    ? 0n
+    : isHbar(addresses, pool.token0)
+      ? params.amount0Desired
+      : isHbar(addresses, pool.token1)
+        ? params.amount1Desired
+        : 0n;
   return {
     to: addresses.positionManager,
     data: encodeFunctionData({
@@ -244,13 +249,15 @@ export function buildMint(
 }
 
 /**
- * Withdraws a position: removes `liquidity` (skipped when zero), collects every owed token
- * including fees into the position manager, then pays them out to `recipient`, unwrapping WHBAR
- * to HBAR. The NFT is kept, empty, so its history stays readable.
+ * Withdraws a position: removes `liquidity` (skipped when zero) and collects every owed token,
+ * fees included, straight to `recipient`. The HBAR side arrives as WHBAR; unwrap it with
+ * `buildUnwrapWhbar`. Collecting into the position manager and paying out from there, as
+ * SaucerSwap's guide does, fails on testnet: the manager is not associated with the pool's
+ * testnet USDC (D-39). The NFT is kept, empty, so its history stays readable.
  */
 export function buildWithdraw(
   addresses: SaucerSwapAddresses,
-  position: Pick<PositionState, "tokenId" | "token0" | "token1" | "liquidity">,
+  position: Pick<PositionState, "tokenId" | "liquidity">,
   mins: { readonly amount0Min: bigint; readonly amount1Min: bigint },
   recipient: Address,
   deadline: bigint,
@@ -272,32 +279,35 @@ export function buildWithdraw(
       args: [
         {
           tokenSN: position.tokenId,
-          // The zero address leaves the tokens in the manager for the payouts below.
-          recipient: zeroAddress,
+          recipient,
           amount0Max: MAX_UINT128,
           amount1Max: MAX_UINT128,
         },
       ],
     }),
   );
-  for (const token of [position.token0, position.token1]) {
-    calls.push(
-      isHbar(addresses, token)
-        ? encodeFunctionData({
-            abi: positionManagerAbi,
-            functionName: "unwrapWHBAR",
-            args: [0n, recipient],
-          })
-        : encodeFunctionData({
-            abi: positionManagerAbi,
-            functionName: "sweepToken",
-            args: [token, 0n, recipient],
-          }),
-    );
-  }
   return {
     to: addresses.positionManager,
     data: encodeFunctionData({ abi: positionManagerAbi, functionName: "multicall", args: [calls] }),
+  };
+}
+
+export const whbarHelperAbi = parseAbi(["function unwrapWhbar(uint256 amount)"]);
+
+/**
+ * Turns `amount` WHBAR held by the caller back into HBAR through SaucerSwap's WhbarHelper. The
+ * helper pulls the WHBAR, so it needs a WHBAR allowance first.
+ */
+export function buildUnwrapWhbar(
+  addresses: SaucerSwapAddresses,
+  amount: bigint,
+): {
+  to: Address;
+  data: Hex;
+} {
+  return {
+    to: addresses.whbarHelper,
+    data: encodeFunctionData({ abi: whbarHelperAbi, functionName: "unwrapWhbar", args: [amount] }),
   };
 }
 

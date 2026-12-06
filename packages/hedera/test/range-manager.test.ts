@@ -49,6 +49,7 @@ class FakeMirror extends MirrorClient {
       tick?: number;
       hbar: bigint;
       usdc?: bigint;
+      whbar?: bigint;
       positions?: Record<string, Position>;
     },
   ) {
@@ -98,7 +99,10 @@ class FakeMirror extends MirrorClient {
       accountId: "0.0.11743476",
       evmAddress: AGENT,
       tinybars: this.state.hbar,
-      tokens: new Map([["0.0.429274", this.state.usdc ?? 0n]]),
+      tokens: new Map([
+        ["0.0.429274", this.state.usdc ?? 0n],
+        ["0.0.15058", this.state.whbar ?? 0n],
+      ]),
     });
   }
 
@@ -267,7 +271,7 @@ describe("RangeManager", () => {
     const inner = (multicall.args[0] as Hex[]).map(
       (d) => decodeFunctionData({ abi: positionManagerAbi, data: d }).functionName,
     );
-    expect(inner).toEqual(["decreaseLiquidity", "collect", "unwrapWHBAR", "sweepToken"]);
+    expect(inner).toEqual(["decreaseLiquidity", "collect"]);
     const revenue = result.events.find((e) => e.kind === "revenue");
     expect(revenue?.data).toMatchObject({
       category: "lp_fees",
@@ -293,6 +297,27 @@ describe("RangeManager", () => {
     expect(result.decision).toEqual({ kind: "close", reason: "halted by risk checks" });
     expect(calls).toHaveLength(1);
     expect(result.memory).toMatchObject({ rebalanceDay: "2026-12-06", rebalancesToday: 0 });
+  });
+
+  it("mints from WHBAR inventory, sending only the fee as HBAR", async () => {
+    const mirror = new FakeMirror({ hbar: 1_500_000_000n, whbar: 363_312_635n });
+    const { calls, sender } = recordingSender();
+    const result = await manager(mirror, sender).step(EMPTY_LP_MEMORY, NOW);
+    expect(result.decision).toMatchObject({ kind: "open", shape: "ask" });
+    // Approve WHBAR for the position manager, then mint.
+    expect(calls.map((c) => c.call.to)).toEqual([WHBAR, NPM]);
+    expect(calls[1]?.call.valueTinybars).toBe(105_000_000n);
+    const approve = result.events.find((e) => e.kind === "lp.approve");
+    expect(approve?.data).toMatchObject({ token: "0.0.15058", spender: "0.0.1308184" });
+  });
+
+  it("does not mint from WHBAR that would not exceed the mint fee", async () => {
+    // 0.9 HBAR of WHBAR is below the 1.05 HBAR fee value; native HBAR above the reserve is used.
+    const mirror = new FakeMirror({ hbar: 1_500_000_000n, whbar: 90_000_000n });
+    mirror.allowance = 10n ** 12n;
+    const { calls, sender } = recordingSender();
+    await manager(mirror, sender).step(EMPTY_LP_MEMORY, NOW);
+    expect(calls[0]?.call.valueTinybars).toBe(105_000_000n + 395_000_000n);
   });
 
   it("ignores empty position NFTs left by earlier withdrawals", async () => {

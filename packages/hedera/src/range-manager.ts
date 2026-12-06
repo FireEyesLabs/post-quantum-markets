@@ -20,6 +20,7 @@ import type { MirrorClient } from "./mirror.js";
 import {
   buildApprove,
   buildMint,
+  buildUnwrapWhbar,
   buildWithdraw,
   mintFeeTinybars,
   readPool,
@@ -51,6 +52,13 @@ export const EMPTY_LP_MEMORY: LpMemory = {
 /** Seconds to wait after a transaction before acting again, for the mirror node to show it. */
 export const SETTLE_SECONDS = 60;
 
+/**
+ * HTS calls through the EVM are priced from the HTS fee, not the EVM work: an `approve` measured
+ * about 770,000 gas and an `unwrapWhbar` about 810,000 on testnet.
+ */
+const APPROVE_GAS_CAP = 1_000_000;
+const UNWRAP_GAS_CAP = 1_000_000;
+
 /** A ledger entry for the caller to record: `role` picks the HCS topic. */
 export interface LpEvent {
   readonly role: "ledger" | "decisions";
@@ -63,6 +71,8 @@ export interface LpSnapshot {
   readonly position: PositionState | null;
   readonly hbarTinybars: bigint;
   readonly otherToken: bigint;
+  /** WHBAR held: the HBAR side of the agent's inventory between positions (tinybars). */
+  readonly whbar: bigint;
 }
 
 export interface LpStepResult {
@@ -131,6 +141,7 @@ export class RangeManager {
       positionManager: entityIdToAddress(venue.positionManager),
       swapRouter: entityIdToAddress(venue.swapRouter),
       whbarToken: entityIdToAddress(venue.whbarToken),
+      whbarHelper: entityIdToAddress(venue.whbarHelper),
       pool: venue.pool,
     };
   }
@@ -182,19 +193,37 @@ export class RangeManager {
       position,
       hbarTinybars: account.tinybars,
       otherToken: account.tokens.get(other.entityId) ?? 0n,
+      whbar: account.tokens.get(this.venue.whbarToken) ?? 0n,
     };
   }
 
-  /** HBAR and other-token amounts the agent can put into a new position. */
-  private budgets(snapshot: LpSnapshot, mintFee: bigint): { hbar: bigint; other: bigint } {
+  /**
+   * HBAR and other-token amounts the agent can put into a new position, and where the HBAR side
+   * comes from. WHBAR inventory is used first; a withdrawal returns the HBAR side as WHBAR, so
+   * after the first position the native HBAR is left for gas (D-39). Native HBAR above the
+   * reserve funds a position only when there is no WHBAR.
+   */
+  private budgets(
+    snapshot: LpSnapshot,
+    mintFee: bigint,
+  ): { hbar: bigint; other: bigint; hbarSource: "whbar" | "native" } {
     const lp = this.options.config.lp;
+    const minHbar = BigInt(lp.minHbarTinybar);
+    const other = min(snapshot.otherToken, BigInt(lp.maxOtherToken));
+    const otherBudget = other >= BigInt(lp.minOtherToken) ? other : 0n;
+    // The mint's HBAR value is only the fee here. The position manager pays WHBAR from its own
+    // HBAR balance when that covers the amount, which would spend the fee, so the WHBAR side
+    // must exceed the fee.
+    if (snapshot.whbar >= minHbar && snapshot.whbar > mintFee) {
+      return {
+        hbar: min(snapshot.whbar, BigInt(lp.maxHbarTinybar)),
+        other: otherBudget,
+        hbarSource: "whbar",
+      };
+    }
     const spare = snapshot.hbarTinybars - BigInt(lp.reserveTinybar) - mintFee;
     const hbar = spare > 0n ? min(spare, BigInt(lp.maxHbarTinybar)) : 0n;
-    const other = min(snapshot.otherToken, BigInt(lp.maxOtherToken));
-    return {
-      hbar: hbar >= BigInt(lp.minHbarTinybar) ? hbar : 0n,
-      other: other >= BigInt(lp.minOtherToken) ? other : 0n,
-    };
+    return { hbar: hbar >= minHbar ? hbar : 0n, other: otherBudget, hbarSource: "native" };
   }
 
   /**
@@ -245,7 +274,15 @@ export class RangeManager {
     if (decision.kind === "open") {
       const budget0 = hbarIs0 ? budgets.hbar : budgets.other;
       const budget1 = hbarIs0 ? budgets.other : budgets.hbar;
-      const events = await this.open(pool, decision.range, decision.shape, budget0, budget1, fee);
+      const events = await this.open(
+        pool,
+        decision.range,
+        decision.shape,
+        budget0,
+        budget1,
+        fee,
+        budgets.hbarSource,
+      );
       return {
         decision,
         memory: { ...next, lastActionAt: nowSeconds },
@@ -296,33 +333,58 @@ export class RangeManager {
     };
   }
 
-  /** Lets the position manager pull the non-HBAR token, if the current allowance is too low. */
-  private async ensureAllowance(pool: PoolState, amount: bigint): Promise<LpEvent[]> {
+  /**
+   * Unwraps WHBAR to HBAR through the WhbarHelper, approving it first if needed. Not part of
+   * the loop: used when winding a position down for good. Returns the ledger entries.
+   */
+  async unwrap(amount: bigint): Promise<LpEvent[]> {
+    const events = await this.ensureAllowance(
+      { address: this.addresses.whbarToken, entityId: this.venue.whbarToken },
+      { address: this.addresses.whbarHelper, entityId: this.venue.whbarHelper },
+      amount,
+      BigInt(this.options.config.lp.maxHbarTinybar) * 10n,
+    );
+    const sent = await this.send(buildUnwrapWhbar(this.addresses, amount), UNWRAP_GAS_CAP);
+    events.push(
+      {
+        role: "decisions",
+        kind: "lp.unwrap",
+        data: { amountTinybars: amount.toString(), tx: sent.hash },
+      },
+      this.gasCost(sent, "unwrap"),
+    );
+    return events;
+  }
+
+  /**
+   * Lets `spender` pull `amount` of an HTS token, if the current allowance is too low. The
+   * allowance is bounded (`bound`, typically ten positions' worth), never unlimited.
+   */
+  private async ensureAllowance(
+    token: { address: Address; entityId: string },
+    spender: { address: Address; entityId: string },
+    amount: bigint,
+    bound: bigint,
+  ): Promise<LpEvent[]> {
     if (amount === 0n) return [];
-    const other = this.otherToken(pool);
     const allowance = await this.options.mirror.getTokenAllowance(
       this.options.agentAccountId,
-      other.entityId,
-      this.venue.positionManager,
+      token.entityId,
+      spender.entityId,
     );
     if (allowance >= amount) return [];
-    // A bounded allowance: ten positions' worth, so most mints need no approval.
-    const approved = BigInt(this.options.config.lp.maxOtherToken) * 10n;
+    const approved = bound > amount ? bound : amount;
     const sent = await this.send(
-      buildApprove(
-        other.address,
-        this.addresses.positionManager,
-        approved > amount ? approved : amount,
-      ),
-      100_000,
+      buildApprove(token.address, spender.address, approved),
+      APPROVE_GAS_CAP,
     );
     return [
       {
         role: "decisions",
         kind: "lp.approve",
         data: {
-          token: other.entityId,
-          spender: this.venue.positionManager,
+          token: token.entityId,
+          spender: spender.entityId,
           amount: approved.toString(),
           tx: sent.hash,
         },
@@ -338,21 +400,39 @@ export class RangeManager {
     budget0: bigint,
     budget1: bigint,
     fee: { tinycents: bigint; tinybars: bigint },
+    hbarSource: "whbar" | "native",
   ): Promise<LpEvent[]> {
     const lp = this.options.config.lp;
     const plan = planMint(pool.sqrtPriceX96, range, budget0, budget1, lp.slippageBps);
     if (plan === null) return [];
     const hbarIs0 = this.isHbar(pool.token0);
+    const manager = {
+      address: this.addresses.positionManager,
+      entityId: this.venue.positionManager,
+    };
     const events = await this.ensureAllowance(
-      pool,
+      this.otherToken(pool),
+      manager,
       hbarIs0 ? plan.amount1Desired : plan.amount0Desired,
+      BigInt(lp.maxOtherToken) * 10n,
     );
+    if (hbarSource === "whbar") {
+      events.push(
+        ...(await this.ensureAllowance(
+          { address: this.addresses.whbarToken, entityId: this.venue.whbarToken },
+          manager,
+          hbarIs0 ? plan.amount0Desired : plan.amount1Desired,
+          BigInt(lp.maxHbarTinybar) * 10n,
+        )),
+      );
+    }
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
     const call = buildMint(
       this.addresses,
       pool,
       { ...range, ...plan, recipient: this.options.agentAddress, deadline },
       fee.tinybars,
+      hbarSource === "native",
     );
     // The mirror node cannot simulate the HTS NFT mint, so the mint is sent unsimulated.
     const sent = await this.send(call, lp.mintGasCap, false);
