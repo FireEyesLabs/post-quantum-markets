@@ -117,6 +117,9 @@
     "register:pqmarkets-mm.eth": "0x490037fdbf5ab83d63df8ff07c74aed16f59a44bdfaafa8b7790fb271d203e59",
     "approve-migrator:pqmarkets-mm": "0x4bd34baf3f600fdb297fd954eeca3fd972abcf701ed04473bc649b5562f0168a",
     "migrate:pqmarkets-mm.eth": "0x7113729123a2e807850d2e8de68ea11b9517382ee97ce2a95a893c411ee0b5ad",
-    "revoke-migrator:pqmarkets-mm": "0xef01f44cfed6f4bca7bd18c3626a61264a73bbc70d8890bec804e723a19b8d9d"
+    "revoke-migrator:pqmarkets-mm": "0xef01f44cfed6f4bca7bd18c3626a61264a73bbc70d8890bec804e723a19b8d9d",
+    "operator:register": "0x6987d15a0e9067048adfc497a0c5f6251ef5592840831efcbc70ae75b7965001",
+    "account:operator": "0xd71fcd66c7215496398c0ed1318f735a7982b869651b75f584b8097695c84ebf",
+    "operator:register-subnames": "0x61f72fd696f5f8c1febf933e8815e0f42449aba1319ff9503ad8dd3c40a1ab68"
   }
 }
