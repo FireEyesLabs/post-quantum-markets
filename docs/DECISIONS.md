@@ -63,6 +63,7 @@ All checks were made on 2026-12-05 (milestone M0). "Tested" means the check was 
 | D-45 | The x402 signal endpoint                                      | Done                     | `GET /signal/:pair`, 0.01 USDC or 0.1 HBAR to the agent, settled by Blocky402. Sales from builder accounts are labelled as tests                                                       |
 | D-46 | Bazaar discovery and the registry listing wait for a hostname | Waiting for the operator | The Worker's address contains a personal name, so the endpoint is not catalogued publicly until it has a neutral one                                                                   |
 | D-47 | Capital cap as a secret, failing closed                       | Done                     | `CAPITAL_CAP_USD` is a Worker secret. Without it the agent opens no new positions                                                                                                      |
+| D-48 | ENSv2 integration details (M5)                                | Done                     | Exact flows for registering, subregistries, per-agent resolvers and role checks, read from contracts-v2 v1.0.1 and checked on Sepolia                                                  |
 
 ---
 
@@ -1011,6 +1012,35 @@ The endpoint can declare x402 Bazaar discovery metadata, so that a facilitator c
 ## D-47 Capital cap as a secret, failing closed — Done
 
 The capital cap (the most value the agent may hold before it stops opening positions) is the Worker secret `CAPITAL_CAP_USD`, so the mainnet value never appears in the repository. If the secret is missing or malformed, Risk opens no new positions and the operator page shows a warning. Testnet uses a value well above the agent's holdings.
+
+## D-48 ENSv2 integration details (M5) — Done
+
+Read from `ensdomains/contracts-v2` at v1.0.1 and checked read-only on Sepolia on 2026-12-06. Paths are relative to `contracts/src/` in that repository.
+
+**Registering the fleet name** (`ETHRegistrar` `0xf633…a3d3`)
+
+- `makeCommitment(label, owner, secret, subregistry, resolver, duration, referrer)` is `keccak256(abi.encode(...))`. Wait at least 60 s after `commit`, then call `register(label, owner, secret, subregistry, resolver, duration, paymentToken, referrer)`.
+- The caller pays (it must `approve` the registrar first); the owner can be another address. MockUSDC `0x240b…14aa` can be minted by anyone. A 5+ letter name costs 0.61 USDC for the 28-day minimum and 8 USDC for a year.
+- The registrant gets `SET_SUBREGISTRY`, `SET_RESOLVER` (each with its admin role) and `CAN_TRANSFER_ADMIN`. It does not get renew or unregister.
+- Names are minted as ERC-1155 tokens. A contract owner must accept the mint, and every later re-mint: changing roles in the regeneration set burns the token and mints it again under a new ID.
+
+**Subnames.** A `UserRegistry` proxy is deployed through `VerifiableFactory` `0xda70…2991` with `deployProxy(implementation, salt, initData)`. The implementation is `0x0822…a126`, redeployed on 2026-11-11; the 2026-10-01 build is outdated. The initializer is `initialize(Grant[])`.
+
+- The proxy is attached with `ETHRegistry.setSubregistry`.
+- Subnames are created with `register(label, owner, registry, resolver, roleBitmap, expiry)`.
+- **Independence.** A holder of `SET_RESOLVER`, `SET_SUBREGISTRY`, `UNREGISTER` or `UPGRADE` at the registry's root controls every subname. So the fleet name's account gets only `REGISTRAR`, `RENEW` and `SET_PARENT` on the fleet registry.
+
+**One resolver per agent.** A `PermissionedResolver` proxy (implementation `0x115e…2b2c`) is deployed through the same factory with `initialize(Grant[], bytes[] calls)`. The initial records can be written in `calls` without holding a role.
+
+- Setters take the DNS-encoded name: `setText(name, key, value)` and `setAddress(name, coinType, bytes)`.
+- A root `UPGRADE` holder can replace the resolver's logic, so only the agent's own `PQAccount` holds roles on its resolver.
+
+**Roles and counting.** Roles are 64 four-bit slots; an admin role is the same role shifted left by 128. Root roles (resource 0) apply to every resource.
+
+- There is no on-chain list of role holders, but `roleCount(resource)` gives an exact count per role (at most 15). So a contract can check a candidate list supplied by the caller: if the number of listed holders equals the count, the list is complete.
+- **Limits.** ERC-1155 operators (`setApprovalForAll`) inherit the owner's roles without being counted. Per-key resolver roles live on unbounded resources, so only named keys can be checked. `QuantumSafeCheck` handles both, as described in its NatSpec.
+
+**Above the fleet name.** `ETHRegistry` is not upgradeable. Its registrar holds only `REGISTRAR` and `RENEW` at the root. The `eth` token in the `RootRegistry` is controlled by an ENS-operated EOA that can repoint all of `.eth`. This is the governance boundary in D-15.
 
 ## Changes accepted on 2026-12-05
 
