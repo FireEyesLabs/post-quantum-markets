@@ -80,15 +80,15 @@ See DECISIONS D-03.
 
 ## 5. Fixed and per-action costs
 
-| Item                                       | Cost (2026-12-05)                                                                                                             | Source                                  |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Cloudflare Workers Paid                    | $5/month, amortised into `compute`                                                                                            | Cloudflare pricing                      |
-| HCS message                                | about $0.0008 per message chunk (1024 B or less)                                                                              | Hedera fee schedule                     |
-| HCS topic creation                         | $0.01                                                                                                                         | Hedera fee schedule                     |
-| `PQTreasury` release (Falcon verification) | 3.69M gas for verification. At 189 tinybar per gas, about 6.98 HBAR ($0.31). A whole transaction is estimated at 7.6–8.5 HBAR | DECISIONS D-18 (measured on Hedera EVM) |
-| Inference, rung 2                          | 0.003 USDC per request (Rhizo)                                                                                                | Live 402 response                       |
-| Paid data                                  | $0.004–0.005 per call (Vouch)                                                                                                 | Bazaar listing                          |
-| SaucerSwap V2 mint or increase             | $0.05                                                                                                                         | `mintFee()` on-chain                    |
+| Item                                       | Cost (2026-12-05)                                                                                                           | Source                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Cloudflare Workers Paid                    | $5/month, amortised into `compute`                                                                                          | Cloudflare pricing                      |
+| HCS message                                | about $0.0008 per message chunk (1024 B or less)                                                                            | Hedera fee schedule                     |
+| HCS topic creation                         | $0.01                                                                                                                       | Hedera fee schedule                     |
+| `PQTreasury` release (Falcon verification) | 3.69M gas for verification. At 189 tinybar per gas, about 6.98 HBAR ($0.31). A whole release costs 7.1–8.9 HBAR (section 7) | DECISIONS D-18 (measured on Hedera EVM) |
+| Inference, rung 2                          | 0.003 USDC per request (Rhizo)                                                                                              | Live 402 response                       |
+| Paid data                                  | $0.004–0.005 per call (Vouch)                                                                                               | Bazaar listing                          |
+| SaucerSwap V2 mint or increase             | $0.05                                                                                                                       | `mintFee()` on-chain                    |
 
 ## 6. Capital
 
@@ -96,3 +96,57 @@ See DECISIONS D-03.
 - **Treasury.** Most capital is held in `PQTreasury`.
 - **Operating account.** The agent's operating account holds a small working float. It is topped up by Falcon-authorized releases.
 - **Sizing the float.** It is sized so that releases are infrequent relative to their cost (section 5).
+
+## 7. Sizing treasury top-ups
+
+Every top-up is a `PQTreasury.release`, and the agent pays its gas from the operating account. Most of that gas is the Falcon-512 verification.
+
+**Cost of one release** (_snapshot, 2026-12-05_: 198 tinybar per gas, HBAR at about $0.044)
+
+| Gas charged                                                      | HBAR | USD   |
+| ---------------------------------------------------------------- | ---- | ----- |
+| 3.6M: the release itself (about 3.58M), or 80% of the 4.5M limit | 7.1  | $0.32 |
+| 4.5M: the whole gas limit (upper bound)                          | 8.9  | $0.40 |
+
+Hedera charges at least 80% of the gas limit, so a release never costs less than 3.6M gas with the current 4.5M limit. Hedera prices gas in US dollars, so the dollar cost is stable and the HBAR cost moves with the HBAR price. The figures below use the upper bound: 9 HBAR, or $0.40.
+
+**The gas share depends only on the top-up size.** For a top-up of `A`, the gas share is `9 HBAR / A`. How often top-ups happen changes only the yearly total, not the share.
+
+| Gas share of the amount moved | Smallest top-up | At $0.044 per HBAR |
+| ----------------------------- | --------------- | ------------------ |
+| 5%                            | 180 HBAR        | $8                 |
+| 2%                            | 450 HBAR        | $20                |
+| **1%**                        | **900 HBAR**    | **$40**            |
+| 0.5%                          | 1,800 HBAR      | $80                |
+
+**Frequency follows from the burn rate.** The float pays HCS messages, rebalances (about $0.05 each plus fees) and the release gas itself. A top-up of `A` lasts `A / burn` days.
+
+| Daily burn         | Top-up 450 HBAR       | Top-up 900 HBAR       | Top-up 1,800 HBAR     |
+| ------------------ | --------------------- | --------------------- | --------------------- |
+| $0.25 (6 HBAR/day) | every 80 days; 41/yr  | every 160 days; 21/yr | every 320 days; 10/yr |
+| $1 (23 HBAR/day)   | every 20 days; 164/yr | every 40 days; 82/yr  | every 80 days; 41/yr  |
+| $5 (113 HBAR/day)  | every 4 days; 822/yr  | every 8 days; 411/yr  | every 16 days; 206/yr |
+
+The "/yr" figures are HBAR of release gas per year.
+
+**The limit on the other side.** Everything released sits in the operating account, which is protected only by the agent's classical key (`SECURITY.md`). Larger top-ups cut the gas share but put more capital at risk if the Worker is compromised.
+
+**Rule**
+
+1. **Size.** Set the top-up to the larger of:
+   - the amount that keeps gas at or below **1%** (about $40, or 900 HBAR at the snapshot price), and
+   - **7 days** of the measured burn.
+
+   Set the amount in US dollars, because the gas cost is fixed in dollars. Convert to HBAR at request time using the price feed.
+
+2. **Trigger.** Request a top-up when the float falls below **3 days of burn plus 9 HBAR**. The 9 HBAR makes sure the agent can always pay the gas for the release it is asking for. Below that, the release could not be submitted.
+3. **Ceilings.**
+   - The top-up must not exceed what we accept holding under a classical key.
+   - It must stay within `PQTreasury`'s payout cap per period. The mainnet cap is set to match, within the private capital cap.
+   - If the 1% size is above either ceiling, accept a higher gas share rather than raise the ceiling.
+4. **Releases on testnet are tests.** The M2 test payout moves 5 HBAR for about 7–9 HBAR of gas. It shows that the mechanism works, not what it costs.
+
+**Other levers, not used yet**
+
+- **One release for several assets.** Today each asset needs its own release and its own Falcon verification. Paying HBAR and USDC with one signature would halve the gas when both are needed.
+- **Cheaper verification.** The share falls with any cheaper Falcon verification, for example a Hedera precompile or a more efficient verifier. A replacement must accept standard Falcon-512 signatures and pass the same vector tests as the current verifier.

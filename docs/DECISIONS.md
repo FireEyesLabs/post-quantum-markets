@@ -840,6 +840,8 @@ Sources:
 The SDK's browser build hashes transactions with `window.crypto`. Workers have no `window`, so every HCS write failed _after_ it reached consensus, and chunked messages stopped after the first chunk.
 
 - **Fix.** A one-line `pnpm patch` (`patches/@hiero-ledger__sdk@2.91.0.patch`) uses `globalThis.crypto` instead. A global `window` shim was rejected: protobufjs and forge pick their global object by checking for `window`.
+- **Reproducible.** The patch file is in git, `pnpm-workspace.yaml` lists it under `patchedDependencies`, and the lockfile records its hash, so every install (including CI's `--frozen-lockfile`) applies it. `packages/hedera/test/sdk-patch.test.ts` runs the SDK's browser SHA-384 code where `window` is undefined, so an upgrade that drops the patch fails CI.
+- **Upstream.** The bug is still on the SDK's `main` branch, and no issue exists. An issue has been drafted and is waiting for the maintainer's approval before posting.
 - **Deploy note.** Durable Objects kept running the old code for several minutes after the fix was deployed. After a deploy that changes Durable Object code, check one real write before relying on it.
 - **Mirror node.** The topic-message query used `sequencenumber=gt:0`, which the mirror node rejects. It now uses `gte:1`. The unit test had the same wrong URL in its mock, so the test now uses the corrected URL.
 
@@ -866,6 +868,8 @@ The maintainer accepted proposals 1–10 from the M0 report, with the adjustment
 ## Backlog
 
 - **Backup-key freeze on `PQTreasury` (revisit after M7).** Give the ML-DSA-44 backup key a freeze on `PQTreasury` that only the backup key can lift. Today the primary key can cancel a recovery, which also lifts the recovery pause (D-32). A stolen primary key can therefore keep stopping a recovery. With a freeze held by the backup key, it could not. Added on 2026-12-05 at the maintainer's request.
+
+- **Separate passphrase for the backup key file (before mainnet).** The signing page encrypts all three key files with one passphrase. For mainnet, let the operator choose a separate passphrase for the backup key file (and the SLH-DSA file stored with it), so one leaked passphrase cannot unlock both the primary and the backup. Added on 2026-12-06 at the maintainer's request.
 
 ## Open questions
 
