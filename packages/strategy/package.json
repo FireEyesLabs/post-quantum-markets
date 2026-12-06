@@ -1,0 +1,15 @@
+{
+  "name": "@pqm/strategy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure market-making logic for Post-Quantum Markets: tick and liquidity math, range policy",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}
