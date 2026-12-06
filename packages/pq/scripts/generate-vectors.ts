@@ -11,9 +11,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { shake256 } from "@noble/hashes/sha3.js";
-import { bytesToHex, hexToBytes, toBytes, type Address, type Hex } from "viem";
+import { bytesToHex, hexToBytes, keccak256, toBytes, toHex, type Address, type Hex } from "viem";
 
 import {
+  accountErc1271Digest,
+  accountExecuteAction,
   authorizationDigest,
   cancelRecoveryAction,
   falconKeyCodeHash,
@@ -34,6 +36,7 @@ import {
   treasuryReleaseAction,
   treasurySetOperatingAccountAction,
   treasurySetPayoutCapAction,
+  type AccountCall,
   type FalconKeyPair,
   type MlDsaKeyPair,
 } from "../src/index.js";
@@ -51,6 +54,7 @@ const ENV = {
   token: "0x1000000000000000000000000000000000000003",
   operatingAccount: "0x2000000000000000000000000000000000000001",
   newOperatingAccount: "0x2000000000000000000000000000000000000002",
+  account: "0x3000000000000000000000000000000000000001",
 } as const satisfies Record<string, Address | bigint>;
 
 const NATIVE: Address = "0x0000000000000000000000000000000000000000";
@@ -211,6 +215,23 @@ const steps = {
   ),
 };
 
+/** A `PQAccount` batch and an ERC-1271 signature, signed by the subject's first key. */
+const ACCOUNT_CALLS: AccountCall[] = [
+  { target: ENV.operatingAccount, value: 0n, data: "0xdeadbeef" },
+  { target: ENV.newOperatingAccount, value: 1n, data: "0x" },
+];
+const ERC1271_HASH = keccak256(toHex("pqm test vector: erc1271 message"));
+const erc1271Digest = accountErc1271Digest(ENV.chainId, ENV.account, ERC1271_HASH);
+const account = {
+  calls: ACCOUNT_CALLS.map((c) => ({ ...c, value: c.value.toString() })),
+  execute: falconStep(0, ENV.account, accountExecuteAction(ACCOUNT_CALLS), 1n),
+  erc1271: {
+    hash: ERC1271_HASH,
+    digest: erc1271Digest,
+    signature: falconZknoxSignature(falconSign(hexToBytes(erc1271Digest), falcon(0).secretKey)),
+  },
+};
+
 const vectors = {
   description:
     "Shared Post-Quantum Markets test vectors. TEST KEYS ONLY: derived from public labels, never fund them.",
@@ -235,6 +256,7 @@ const vectors = {
   subjectId,
   recovery: { newFalconKeyHash, newBackupCodeHash },
   steps,
+  account,
 };
 
 writeFileSync(OUTPUT, `${JSON.stringify(vectors, null, 2)}\n`);

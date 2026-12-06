@@ -160,3 +160,49 @@ export function treasurySetPayoutCapAction(token: Address, newCap: bigint): Hex 
     ),
   );
 }
+
+/** Type tags of `PQAccount` (`contracts/src/PQAccount.sol`). */
+export const ACCOUNT_TAGS = {
+  execute: keccak256(toHex("pqm.account.execute")),
+  erc1271: keccak256(toHex("pqm.account.erc1271")),
+} as const satisfies Record<string, Hex>;
+
+/** One call in a `PQAccount.execute` batch. */
+export interface AccountCall {
+  readonly target: Address;
+  readonly value: bigint;
+  readonly data: Hex;
+}
+
+/** `keccak256(abi.encode(EXECUTE_TAG, calls))`: the action a subject signs for a batch. */
+export function accountExecuteAction(calls: readonly AccountCall[]): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [
+        { type: "bytes32" },
+        {
+          type: "tuple[]",
+          components: [
+            { name: "target", type: "address" },
+            { name: "value", type: "uint256" },
+            { name: "data", type: "bytes" },
+          ],
+        },
+      ],
+      [ACCOUNT_TAGS.execute, calls.map((c) => ({ ...c }))],
+    ),
+  );
+}
+
+/**
+ * The digest a subject signs for an ERC-1271 signature over `hash` by `account`:
+ * `keccak256(abi.encode(ERC1271_TAG, chainId, account, hash))`.
+ */
+export function accountErc1271Digest(chainId: bigint, account: Address, hash: Hex): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [{ type: "bytes32" }, { type: "uint256" }, { type: "address" }, { type: "bytes32" }],
+      [ACCOUNT_TAGS.erc1271, chainId, account, hash],
+    ),
+  );
+}

@@ -39,8 +39,11 @@ export {
   type SlhDsaKeyPair,
 } from "./slhdsa.js";
 export {
+  ACCOUNT_TAGS,
   ACTION_TAGS,
   DOMAIN_TAG,
+  accountErc1271Digest,
+  accountExecuteAction,
   authorizationDigest,
   cancelRecoveryAction,
   recoverAction,
@@ -52,5 +55,6 @@ export {
   treasuryReleaseAction,
   treasurySetOperatingAccountAction,
   treasurySetPayoutCapAction,
+  type AccountCall,
   type AuthorizationContext,
 } from "./encoding.js";
