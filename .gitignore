@@ -26,6 +26,9 @@ keystore*/
 *.key (*).json
 *.key*.json
 pqm-*key*
+# Registration and signature files from the signing page: public, but not part of the source
+pqm-registration-*.json
+*.signature.json
 id_rsa*
 id_ed25519*
 
