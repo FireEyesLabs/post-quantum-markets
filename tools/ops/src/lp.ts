@@ -2,8 +2,11 @@
  * Range-manager operations on testnet, outside the Worker, using the same `RangeManager` code.
  *
  *   lp.ts status              Pool, position, balances and the decision the agent would take.
- *   lp.ts step [--simulate]   One real step as the agent. With --simulate, each transaction is
- *                             simulated by the mirror node and nothing is sent.
+ *   lp.ts step [--simulate] [--stale-min-seconds N]
+ *                             One real step as the agent. With --simulate, each transaction is
+ *                             simulated by the mirror node and nothing is sent. The second flag
+ *                             shortens the policy's wait before a stale range is replaced, for
+ *                             a testnet rebalance exercise; every other rule is unchanged.
  *   lp.ts unwrap              Turns all of the agent's WHBAR back into HBAR (to wind down).
  *   lp.ts swap <hbar|usdc> <amount>
  *                             The testnet deployer swaps in the pool, standing in for outside
@@ -30,7 +33,15 @@ import { privateKeyToAccount } from "viem/accounts";
 
 import { AGENT_DEV_VARS, loadConfig, loadDeployer, log, readEnvFile, REPO } from "./common.js";
 
-const config = loadConfig();
+const staleFlag = process.argv.indexOf("--stale-min-seconds");
+const baseConfig = loadConfig();
+const config =
+  staleFlag === -1
+    ? baseConfig
+    : {
+        ...baseConfig,
+        lp: { ...baseConfig.lp, staleMinSeconds: Number(process.argv[staleFlag + 1]) },
+      };
 if (config.network !== "testnet") throw new Error("this script only runs on testnet");
 const mirror = new MirrorClient(config.hedera.mirrorNodeUrl);
 const venue = config.saucerswapV2;
