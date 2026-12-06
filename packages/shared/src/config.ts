@@ -115,6 +115,56 @@ export const networkConfigSchema = z.object({
     mintGasCap: z.number().int().positive(),
     withdrawGasCap: z.number().int().positive(),
   }),
+  brain: z.object({
+    enabled: z.boolean(),
+    /** Seconds between Brain runs at the normal survival tier. */
+    intervalSeconds: z.number().int().positive(),
+    /** Chainlink Data Feeds on Hedera (USD, 8 decimals), read with eth_call. */
+    chainlink: z.object({
+      hbarUsd: address,
+      usdcUsd: address,
+      maxAgeSeconds: z.number().int().positive(),
+    }),
+    feeds: z.array(z.object({ name: z.string().min(1), url: z.url() })),
+    /** Paid inputs over x402 (tier 3); bought only when the cost-benefit gate approves. */
+    paid: z.object({
+      enabled: z.boolean(),
+      network: z.enum(["hedera:testnet", "hedera:mainnet"]),
+      /** Per-call price caps, atomic units. */
+      usdcMaxAtomic: decimalString,
+      hbarMaxTinybar: decimalString,
+      /** Most spent on paid inputs per UTC day, in USD. */
+      dailyBudgetUsd: z.string().regex(/^\d+(\.\d+)?$/),
+      inference: z.object({
+        endpoint: z.url(),
+        smallModel: z.string().min(1),
+        /** Rung 3; null where the seller offers no strong model on this network. */
+        strongModel: z.string().min(1).nullable(),
+      }),
+    }),
+    /** Adaptive survival thresholds on the agent's own total value, tinybars of HBAR. */
+    survival: z.object({
+      leanBelowTinybar: decimalString,
+      criticalBelowTinybar: decimalString,
+      terminalBelowTinybar: decimalString,
+    }),
+    risk: z.object({
+      maxOneSidedShare: z.number().min(0.5).max(1),
+      maxHourlyLossUsd: z.number().positive(),
+      maxDailyLossUsd: z.number().positive(),
+      maxDataAgeSeconds: z.number().int().positive(),
+    }),
+  }),
+  /** The paid x402 signal endpoint (`/signal/:pair`). */
+  signal: z.object({
+    enabled: z.boolean(),
+    facilitatorUrl: z.url(),
+    /** Prices per call, atomic units: USDC and an HBAR alternative. */
+    priceUsdcAtomic: decimalString,
+    priceTinybar: decimalString,
+    /** Signals are cached for this long; buyers within the window get the same view. */
+    cacheSeconds: z.number().int().min(0),
+  }),
   costs: z.object({
     /** Workers Paid plan, amortised per day, in USD (D-02). */
     computeUsdPerDay: z.string().regex(/^\d+(\.\d+)?$/),

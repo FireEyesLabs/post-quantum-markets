@@ -75,6 +75,55 @@
     "mintGasCap": 1100000,
     "withdrawGasCap": 800000
   },
+  "brain": {
+    "enabled": true,
+    "intervalSeconds": 300,
+    "chainlink": {
+      "hbarUsd": "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a",
+      "usdcUsd": "0xb632a7e7e02d76c0Ce99d9C62c7a2d1B5F92B6B5",
+      "maxAgeSeconds": 90000
+    },
+    "feeds": [
+      {
+        "name": "Decrypt",
+        "url": "https://decrypt.co/feed"
+      },
+      {
+        "name": "Cointelegraph",
+        "url": "https://cointelegraph.com/rss"
+      }
+    ],
+    "paid": {
+      "enabled": true,
+      "network": "hedera:testnet",
+      "usdcMaxAtomic": "5000",
+      "hbarMaxTinybar": "8000000",
+      "dailyBudgetUsd": "0.05",
+      "inference": {
+        "endpoint": "https://api.rhizo.reza.dev/v1/chat/completions",
+        "smallModel": "nvidia/nemotron-3.5-bolt",
+        "strongModel": null
+      }
+    },
+    "survival": {
+      "leanBelowTinybar": "1200000000",
+      "criticalBelowTinybar": "800000000",
+      "terminalBelowTinybar": "400000000"
+    },
+    "risk": {
+      "maxOneSidedShare": 0.9,
+      "maxHourlyLossUsd": 0.25,
+      "maxDailyLossUsd": 0.75,
+      "maxDataAgeSeconds": 900
+    }
+  },
+  "signal": {
+    "enabled": true,
+    "facilitatorUrl": "https://api.testnet.blocky402.com",
+    "priceUsdcAtomic": "10000",
+    "priceTinybar": "10000000",
+    "cacheSeconds": 60
+  },
   "costs": {
     "computeUsdPerDay": "0.1667"
   }

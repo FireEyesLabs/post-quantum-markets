@@ -15,3 +15,6 @@ minimumReleaseAgeExclude:
   - "@cloudflare/workers-types@5.20261203.1"
 patchedDependencies:
   "@hiero-ledger/sdk@2.91.0": patches/@hiero-ledger__sdk@2.91.0.patch
+overrides:
+  # One patched SDK everywhere: @x402/hedera pins 2.90.1, which lacks the Workers patch (D-44).
+  "@hiero-ledger/sdk": 2.91.0
