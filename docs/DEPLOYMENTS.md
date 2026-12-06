@@ -1,6 +1,6 @@
 # Deployments
 
-Every contract is verified on Sourcify with an **exact match**: both creation and runtime bytecode match the source in this repository. All were deployed on 2026-12-05 from commit `d6e44a8`, by the testnet-only deployer `0x922fFAB0F7F6E74Ea5d47f1a0DD5F6405Fcfa6DB` (D-28).
+Every contract is verified on Sourcify with an **exact match**: both creation and runtime bytecode match the source in this repository. All were deployed on 2026-12-05 from commit `6d8f39a`, by the testnet-only deployer `0x922fFAB0F7F6E74Ea5d47f1a0DD5F6405Fcfa6DB` (D-28).
 
 `PQAuthorizer` has no owner. Its `RECOVERY_DELAY` is 172,800 seconds (2 days).
 
