@@ -67,6 +67,7 @@
     "maxRebalancesPerDay": 6,
     "slippageBps": 100,
     "reserveTinybar": "1000000000",
+    "gasFloorTinybar": "300000000",
     "maxHbarTinybar": "500000000",
     "maxOtherToken": "1000000",
     "minHbarTinybar": "20000000",

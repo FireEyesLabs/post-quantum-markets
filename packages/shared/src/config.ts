@@ -97,8 +97,13 @@ export const networkConfigSchema = z.object({
     cooldownSeconds: z.number().int().min(0),
     maxRebalancesPerDay: z.number().int().min(0),
     slippageBps: z.number().int().min(0).max(5_000),
-    /** HBAR the operating account always keeps for gas and HCS fees (tinybars). */
+    /** HBAR that never goes into a position, kept for gas and HCS fees (tinybars). */
     reserveTinybar: decimalString,
+    /**
+     * Below this much native HBAR no position is opened, so the agent can always afford to
+     * withdraw (tinybars). Withdrawals are never blocked.
+     */
+    gasFloorTinybar: decimalString,
     /** Most HBAR committed to a position (tinybars). */
     maxHbarTinybar: decimalString,
     /** Most of the pool's other token committed to a position (smallest units). */

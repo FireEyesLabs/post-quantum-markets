@@ -271,6 +271,18 @@ export class RangeManager {
       return { decision, memory: next, events: [], snapshot };
     }
 
+    if (
+      decision.kind === "open" &&
+      snapshot.hbarTinybars < BigInt(this.options.config.lp.gasFloorTinybar)
+    ) {
+      return {
+        decision: { kind: "hold", reason: "native HBAR below the gas floor" },
+        memory: next,
+        events: [],
+        snapshot,
+      };
+    }
+
     if (decision.kind === "open") {
       const budget0 = hbarIs0 ? budgets.hbar : budgets.other;
       const budget1 = hbarIs0 ? budgets.other : budgets.hbar;

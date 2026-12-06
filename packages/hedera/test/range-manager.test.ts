@@ -320,6 +320,14 @@ describe("RangeManager", () => {
     expect(calls[0]?.call.valueTinybars).toBe(105_000_000n + 395_000_000n);
   });
 
+  it("opens nothing when native HBAR is below the gas floor, even with WHBAR inventory", async () => {
+    const mirror = new FakeMirror({ hbar: 250_000_000n, whbar: 400_000_000n });
+    const { calls, sender } = recordingSender();
+    const result = await manager(mirror, sender).step(EMPTY_LP_MEMORY, NOW);
+    expect(result.decision).toEqual({ kind: "hold", reason: "native HBAR below the gas floor" });
+    expect(calls).toHaveLength(0);
+  });
+
   it("ignores empty position NFTs left by earlier withdrawals", async () => {
     const mirror = new FakeMirror({
       hbar: 2_500_000_000n,
