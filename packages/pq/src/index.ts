@@ -58,3 +58,4 @@ export {
   type AccountCall,
   type AuthorizationContext,
 } from "./encoding.js";
+export { deriveAgentKeys, type AgentKeys } from "./derive.js";
