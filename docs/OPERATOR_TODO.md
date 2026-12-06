@@ -11,16 +11,7 @@ Everything that needs the operator, in one place. The agent and the build contin
 
 ## 2. Signing session (Falcon key)
 
-Sign everything below in one session with the offline signing tool (`tools/operator-signer/dist/operator-signer.html`), then upload each signature file on the operator page (`/operator`), in the order shown there.
-
-| Queued on  | Request                 | Network          | What it does                                                                                                                                                                                         | Blocks                                                                                                                                        |
-| ---------- | ----------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-06 | `ens-operator-register` | Ethereum Sepolia | Registers your existing Falcon and ML-DSA keys with `PQAuthorizer` on Sepolia (a proof that you hold the Falcon key, nonce 0). No new keys                                                           | Your control of `pqmarkets.eth`: the name is already registered to your account's address, which becomes usable once your keys are registered |
-| 2026-12-06 | `ens-fleet-subnames`    | Ethereum Sepolia | From your account (nonce 1): links the fleet registry to `pqmarkets.eth` and registers `scout`, `strategist`, `risk` and `mm` to their agents' accounts, each with its own resolver and **no roles** | The agent names resolving, and the live pay-by-name demo                                                                                      |
-
-The tool decodes both and refuses anything else; check that it reads "roles: none" for every agent name. After you upload them, I relay both to Sepolia (the deployer pays the gas) and create your account.
-
-Treasury top-ups will join this list once the testnet HBAR above arrives (consecutive nonces, D-41).
+Nothing waiting. The two Sepolia requests (`ens-operator-register`, `ens-fleet-subnames`) were signed and relayed on 2026-12-06: your account `0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F` exists, owns `pqmarkets.eth`, and the four agent names resolve.
 
 ## 3. Decisions
 

@@ -1,0 +1,60 @@
+# ETHGlobal submission (draft answers)
+
+Draft answers for the submission form. Everything described runs on testnet.
+
+## Project name
+
+Post-Quantum Markets
+
+## Tagline
+
+A self-funding market-making agent on Hedera whose treasury and names can only be controlled with post-quantum signatures.
+
+## Short description
+
+An autonomous liquidity provider on SaucerSwap V2 (Hedera testnet) that earns swap fees and sells its market signal to other agents over x402, pays for its own inputs, and logs every cost, sale and decision on public HCS topics. Its treasury releases funds only on the operator's offline Falcon-512 signature, verified on chain. Its agents are named on ENSv2 under `pqmarkets.eth`, and a client checks on chain that a name is controlled only by post-quantum keys before paying it.
+
+## Long description
+
+Quantum computers will eventually break the ECDSA signatures that protect today's wallets. An agent that holds money and acts for its owner needs ownership and authorization that survive that change. Post-Quantum Markets builds that at the application layer and puts it to work in a live agent.
+
+**The agent.** A Cloudflare Worker runs a market loop every minute and a "Brain" every five minutes. The Brain reads free data (Chainlink HBAR/USD on Hedera, news feeds, the pool's own price), classifies the market (calm, volatile, news risk, pause), and buys a paid model's opinion over x402 only when a cost-benefit gate says it is worth its price. A Risk stage applies loss limits, a capital cap and survival tiers, then hands the range manager a directive for its HBAR/USDC position on SaucerSwap V2. As the agent's float shrinks it moves to cheaper survival tiers, and at the floor it withdraws, posts a final statement and stops.
+
+**Earning and accounting.** The agent sells its signal (mode, volatility, news score, prices and the range it would quote) for 0.1 HBAR or 0.01 USDC per call over x402, settled on Hedera and discoverable through the x402 Bazaar and the HOL registry. Every cost and every sale goes on a public HCS ledger topic with its settling transaction, and every decision goes on a decisions topic with its inputs and reasons. Both topics are hash-chained and checkpointed with ML-DSA-44 signatures, so anyone can verify them from the mirror node. Purchases by the builders are labelled as tests and excluded from revenue.
+
+**Post-quantum treasury.** `PQAuthorizer` verifies Falcon-512 signatures on chain (ZKNOX verifiers) on Hedera, Ethereum Sepolia and Unichain Sepolia. The agent's reserve sits in `PQTreasury`, which pays out only on a Falcon signature from the operator, within per-period caps. The operator signs offline in a single-file HTML tool that decodes every request and refuses anything outside policy. The first release went through on Hedera testnet.
+
+**Quantum-safe agent names on ENSv2.** The fleet is `pqmarkets.eth` on Sepolia, with `scout`, `strategist`, `risk` and `mm` below it. Every name is owned by a `PQAccount`, a smart account that acts only on a Falcon-512 signature. The root belongs to the operator's account, and Enhanced Access Control lets each agent edit only its own records. The records follow the agent ENSIPs (ENSIP-25 registry link to ERC-8004, ENSIP-26 context and endpoints, ENSIP-28 operated accounts with signed consent) plus the payee and accepted assets, all signed with the name's Falcon key. Before paying, a client checks on chain that every level of the name is post-quantum controlled (`QuantumSafeCheck`), that the records' signature verifies, that the key record matches the authorizer, and that the key matches the one pinned on first use. The live demo pays `mm.pqmarkets.eth`, and refuses a lookalike (`pqrnarkets.eth`) and an impostor that copied the records into a post-quantum account (`pqmarkets-mm.eth`). `PQNameMigrator` lets anyone move an existing `.eth` name into a post-quantum account, with both keys' consent.
+
+**Honest scope.** Everything is on testnet. Hedera and Ethereum still use classical signatures for transactions and consensus; this project protects who may move funds, who controls a name and which records are genuine. Counterparty revenue so far is small: one outside x402 sale, and negligible swap fees on the quiet testnet pool. The Brain's decisions since it was connected have all been to hold the position, so no on-chain action has yet followed a Brain directive.
+
+## How it's built
+
+- **Agent:** TypeScript on Cloudflare Workers with Durable Objects (market loop, Brain and ledger), Hono for HTTP, viem and the Hiero SDK for Hedera, and the official x402 packages (`@x402/fetch`, `@x402/hedera`, Bazaar extension) with the Blocky402 facilitator.
+- **DeFi:** SaucerSwap V2 concentrated liquidity on Hedera testnet, with our own tick math and range manager.
+- **Post-quantum cryptography:** Falcon-512 verified on chain with the ZKNOX Solidity verifiers; ML-DSA-44 checkpoints for the HCS ledgers; keys derived per agent from one seed. The operator signs offline, in a single-file HTML tool.
+- **Contracts (Solidity, Foundry, 103 tests):** `PQAuthorizer`, `PQTreasury`, `PQAccount` and its factory, `QuantumSafeCheck`, `PQNameMigrator`. Verified on Sourcify where listed.
+- **ENS:** ENSv2 on Sepolia (`UserRegistry`, `PermissionedResolver`, Universal Resolver), ERC-8004 identity registry, and our `@pqm/ens` client library.
+- **Hedera standards:** HCS topics for the ledger and decisions, HCS-11 profile, HCS-14 universal agent ID, HOL registry listing.
+- **Notable hack:** ENSv2's `PermissionedResolver` answers only through the extended `resolve(name, data)`, and Sepolia now prices contract code at 1,530 gas per byte (EIP-8037). That makes a `PQAccount` cost about 8.7M gas there against 1.2M locally. Both are documented.
+
+## Prize tracks
+
+| Track                                             | Enter? | Why                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hedera: Most Profitable Agent**                 | Yes    | The agent has its own account that earns (x402 sales, swap fees) and spends (gas, paid inputs). Every transaction is on an HCS ledger, test traffic is labelled, and revenue is reported net of deposits. The revenue is small, and we say so.                                                                                                                 |
+| **Hedera: Smartest DeFi Agent**                   | Yes    | Live data, a cost-benefit gate for paid inputs, market modes, Risk limits and survival tiers drive a concentrated-liquidity position. The decision trail is on HCS, and the agent is discoverable through the HOL registry and x402 Bazaar. Caveat: the executed LP action came from the range manager's rules; the Brain's decisions since have been to hold. |
+| **ENS: Best Integration of AI Agents with ENSv2** | Yes    | ENS carries identity, discovery and safe payment. It uses a fleet subtree, Enhanced Access Control delegation, ENSIP-25/26/28 records, signed payment preferences, and an on-chain check that the whole name is post-quantum controlled, with a live demo.                                                                                                     |
+| **Uniswap: Build with Uniswap**                   | No     | The v4 hook was cut for time.                                                                                                                                                                                                                                                                                                                                  |
+
+## Links
+
+- Repository: https://github.com/FireEyesLabs/post-quantum-markets
+- Live demo (ENS pay-by-name checks): https://pqm-agent.jayden-3af.workers.dev/ens
+- Agent status: https://pqm-agent.jayden-3af.workers.dev/status
+- x402 signal: https://pqm-agent.jayden-3af.workers.dev/signal
+- Ledger topic: https://hashscan.io/testnet/topic/0.0.11743477
+- Decisions topic: https://hashscan.io/testnet/topic/0.0.11743478
+- Agent account: https://hashscan.io/testnet/account/0.0.11743476
+- Deployments: [DEPLOYMENTS.md](DEPLOYMENTS.md)
+- Prize checklist: [PRIZE_CHECKLIST.md](PRIZE_CHECKLIST.md)

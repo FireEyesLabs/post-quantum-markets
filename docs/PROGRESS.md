@@ -103,3 +103,5 @@ The agent's float is close to its 10 HBAR top-up threshold. The top-up request w
 - **Fixed during the run.** `PermissionedResolver` answers only through `resolve(name, data)`. The deployment script read records with `text()` and quietly got nothing back, so reruns rewrote every record. It now reads through `resolve`.
 
 **Waiting for the operator.** Two queued Sepolia requests (`OPERATOR_TODO.md` §2): register the operator's existing keys with `PQAuthorizer` on Sepolia, and one batch that links the fleet registry and registers the four agent names. After signing, `ens-fleet.ts` relays them and `mm.pqmarkets.eth` passes every check.
+
+**Update, 2026-12-06 (final stretch).** The operator signed both requests and they were relayed. `mm.pqmarkets.eth` passes every pay-by-name check and was paid 0.01 HBAR by name; the lookalike and the impostor are refused. Scope is frozen for submission: M6 (Uniswap v4 hook) is cut (D-51), and M7/M8 are replaced by the submission documents ([SUBMISSION.md](SUBMISSION.md), [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md), [PRIZE_CHECKLIST.md](PRIZE_CHECKLIST.md)).

@@ -90,7 +90,7 @@ Gas used: 7.18M in total, at 1,980 gwei (198 tinybar per gas), for 13.6 HBAR.
 | Ledger topic    | `0.0.11743477` | Costs, P&L and treasury movements; submit key is the agent's key; no admin key |
 | Decisions topic | `0.0.11743478` | Requests and decisions; submit key is the agent's key; no admin key            |
 
-| Agent profile (HCS-11) | `0.0.11757684` | HCS-1 file with the agent's HCS-11 profile; linked from the agent account's memo (D-38) |
+| Agent profile (HCS-11) | `0.0.11759265` | HCS-1 file with the agent's HCS-11 profile, linked from the agent account's memo (D-38). Replaced `0.0.11757684` on 2026-12-06 to add the public endpoints and the ENS name |
 
 Anyone can check both topics: `pnpm --filter @pqm/ops exec tsx src/verify-ledgers.ts` rebuilds them from the mirror node and checks every hash link and ML-DSA-44 checkpoint signature.
 

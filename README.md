@@ -1,30 +1,139 @@
 # Post-Quantum Markets
 
-A self-funding market-making agent on Hedera. Its ownership and authorization are secured with post-quantum signatures (Falcon-512 and ML-DSA-44). It also includes a quantum-safe agent identity on ENSv2 and a post-quantum liquidity lock for Uniswap v4.
+A self-funding market-making agent on Hedera, secured with post-quantum signatures. It provides HBAR/USDC liquidity on SaucerSwap V2, sells its market signal to other agents over x402, records every cost, sale and decision on public HCS topics, and can only draw on its treasury with a Falcon-512 signature from its offline operator. Its agents are named on ENSv2, and a client checks on chain that a name is controlled only by post-quantum keys before paying it.
 
-> **Status:** in development. The design is in [docs/BUILD_BRIEF.md](docs/BUILD_BRIEF.md), and every verified assumption and design decision is in [docs/DECISIONS.md](docs/DECISIONS.md).
+> **Testnet only.** Everything runs on Hedera testnet and Ethereum Sepolia. Nothing is deployed to mainnet. See [Scope and limitations](#scope-and-limitations).
 
-**Live on testnet:** [https://pqm-agent.jayden-3af.workers.dev/ens](https://pqm-agent.jayden-3af.workers.dev/ens) checks the agents' ENS names; [https://pqm-agent.jayden-3af.workers.dev/signal](https://pqm-agent.jayden-3af.workers.dev/signal) describes the paid market signal ([docs](docs/SIGNAL.md)); [https://pqm-agent.jayden-3af.workers.dev/status](https://pqm-agent.jayden-3af.workers.dev/status) shows the agent's state.
+**Live demo**
 
-**Security scope:** the underlying networks still use classical signatures for transactions and consensus. Post-Quantum Markets protects ownership and authorization at the application layer. See [SECURITY.md](SECURITY.md).
+| Page                                                                                                                                 | What it shows                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| [`/ens`](https://pqm-agent.jayden-3af.workers.dev/ens)                                                                               | Check any ENS name with the pay-by-name checks; the fleet; moving a name into a PQ account |
+| [`/status`](https://pqm-agent.jayden-3af.workers.dev/status)                                                                         | The agent's live state: loop, Brain directive, position, ledgers                           |
+| [`/signal`](https://pqm-agent.jayden-3af.workers.dev/signal)                                                                         | The paid market signal (x402), its price and format ([docs](docs/SIGNAL.md))               |
+| [`/operator`](https://pqm-agent.jayden-3af.workers.dev/operator)                                                                     | The operator's page: alerts, signing requests waiting for the offline key                  |
+| [Ledger topic](https://hashscan.io/testnet/topic/0.0.11743477) and [decisions topic](https://hashscan.io/testnet/topic/0.0.11743478) | Every cost, sale, mark and decision, hash-chained and signed with ML-DSA-44                |
 
-## Quantum-safe agent names
+All links derive from one configuration value, `agent.publicUrl` in [`packages/shared/config/testnet.json`](packages/shared/config/testnet.json).
 
-The agents are named on ENSv2 (Sepolia) under `pqmarkets.eth`: `scout`, `strategist`, `risk` and `mm`. Every name is owned by a smart account that acts only on a Falcon-512 signature, and every identity record is signed by that key. Before paying an agent by name, a client checks on chain that the whole name, up to `pqmarkets.eth`, is controlled only by post-quantum accounts. See [docs/ENS.md](docs/ENS.md).
+## How it works
 
-**Governance boundary.** The check stops at the fleet's own name. `.eth` and the ENS root are controlled by ENS governance, and no contract below them can defend against a change there.
+```mermaid
+flowchart LR
+  subgraph CF["Cloudflare Worker (apps/agent)"]
+    Loop["Market loop<br/>(Durable Object alarm, 1 min)"]
+    Brain["Brain (5 min)<br/>rules → cost-benefit gate → paid model<br/>→ Risk → directive"]
+    LP["Range manager"]
+    Sig["x402 signal endpoint"]
+    Ledger["Ledger DO<br/>hash chain + ML-DSA-44 checkpoints"]
+  end
+  Data["Free data: Chainlink on Hedera,<br/>news feeds, pool price"] --> Brain
+  Paid["Paid model over x402<br/>(only past the gate)"] <--> Brain
+  Brain -- directive --> LP
+  Loop --> LP
+  LP --> Saucer["SaucerSwap V2<br/>HBAR/USDC (Hedera testnet)"]
+  Buyers["Other agents"] -- "x402 payment" --> Sig
+  Sig --> Ledger
+  Brain --> Ledger
+  LP --> Ledger
+  Ledger --> HCS["HCS topics<br/>ledger + decisions"]
+  Operator["Operator, offline<br/>Falcon-512 key"] -- "signed release" --> Treasury["PQTreasury<br/>(Hedera)"]
+  Treasury -- "top-up" --> Loop
+  Operator -- "owns" --> ENS["pqmarkets.eth (ENSv2, Sepolia)<br/>scout · strategist · risk · mm"]
+  Client["Payer"] -- "QuantumSafeCheck + signed records" --> ENS
+```
 
-The records use the agent ENSIPs where a key exists (ENSIP-25 registry link, ENSIP-26 agent context, ENSIP-28 operated accounts). Payment preferences, the Hedera account, the HCS topics and the post-quantum key use `pqm.*` text keys, listed in [docs/ENS.md](docs/ENS.md#records).
+- **The agent** has its own Hedera account. It earns swap fees and x402 sales, and it pays for gas, compute and paid inputs. Every one of these is an entry on the ledger topic, with its settling transaction ([ECONOMICS.md](docs/ECONOMICS.md)).
+- **How it decides.** Every five minutes the Brain reads free data, classifies the market (calm, volatile, news risk, pause), and buys a model's opinion only when a cost-benefit gate says the expected value exceeds its price. Risk then applies loss limits, the capital cap and survival tiers, and the Brain hands the range manager a directive: range width, centre offset, size, whether to open or close. Each run is a `brain.decision` entry with its inputs, the gate's numbers and the Risk reasons.
+- **Post-quantum authorization.** `PQAuthorizer` verifies Falcon-512 signatures on chain (ZKNOX verifiers). The treasury releases funds only on the operator's Falcon signature, made in an offline single-file signing tool that decodes and checks every request. The agent's ledgers are checkpointed with ML-DSA-44.
+- **Quantum-safe names.** Every ENS name is owned by a `PQAccount` that acts only on a Falcon-512 signature. Records are signed by that key. A payer refuses unless the whole name is post-quantum controlled, the records verify, the key record matches the authorizer, and the key matches the one pinned on first use ([ENS.md](docs/ENS.md)).
+
+## Prize-track index
+
+The full checklist, with proof links, is in [docs/PRIZE_CHECKLIST.md](docs/PRIZE_CHECKLIST.md).
+
+### Hedera: Most Profitable Agent / Smartest DeFi Agent
+
+| What                                      | Where                                                                                                                                                                                                                                     |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Market loop and Brain step                | [`apps/agent/src/market-maker-do.ts#L177`](apps/agent/src/market-maker-do.ts#L177) (tick), [`#L210`](apps/agent/src/market-maker-do.ts#L210) (LP step with the directive), [`#L310`](apps/agent/src/market-maker-do.ts#L310) (Brain step) |
+| The Brain                                 | [`apps/agent/src/brain.ts#L217`](apps/agent/src/brain.ts#L217)                                                                                                                                                                            |
+| Cost-benefit gate for paid inputs         | [`packages/strategy/src/gate.ts#L63`](packages/strategy/src/gate.ts#L63)                                                                                                                                                                  |
+| Market modes, Risk, survival tiers        | [`modes.ts#L72`](packages/strategy/src/modes.ts#L72), [`risk.ts#L43`](packages/strategy/src/risk.ts#L43), [`survival.ts#L63`](packages/strategy/src/survival.ts#L63)                                                                      |
+| Paid model over x402                      | [`packages/data/src/paid.ts#L201`](packages/data/src/paid.ts#L201)                                                                                                                                                                        |
+| Liquidity on SaucerSwap V2                | [`packages/hedera/src/range-manager.ts#L259`](packages/hedera/src/range-manager.ts#L259)                                                                                                                                                  |
+| x402 signal endpoint and Bazaar discovery | [`apps/agent/src/signal-route.ts#L47`](apps/agent/src/signal-route.ts#L47), [`#L116`](apps/agent/src/signal-route.ts#L116)                                                                                                                |
+| HCS ledger with ML-DSA-44 checkpoints     | [`apps/agent/src/ledger-do.ts#L182`](apps/agent/src/ledger-do.ts#L182)                                                                                                                                                                    |
+| Post-quantum treasury                     | [`contracts/src/PQTreasury.sol#L168`](contracts/src/PQTreasury.sol#L168), [`PQAuthorizer.sol#L192`](contracts/src/PQAuthorizer.sol#L192)                                                                                                  |
+
+### ENS: Best Integration of AI Agents with ENSv2
+
+| What                                      | Where                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quantum-safe check of a whole name        | [`contracts/src/ens/QuantumSafeCheck.sol#L68`](contracts/src/ens/QuantumSafeCheck.sol#L68)                                                  |
+| Moving a name into a post-quantum account | [`contracts/src/ens/PQNameMigrator.sol#L96`](contracts/src/ens/PQNameMigrator.sol#L96)                                                      |
+| Name-owning account (ERC-1271, Falcon)    | [`contracts/src/PQAccount.sol#L68`](contracts/src/PQAccount.sol#L68), [`#L105`](contracts/src/PQAccount.sol#L105)                           |
+| Pay-by-name checks                        | [`packages/ens/src/client.ts`](packages/ens/src/client.ts) (`inspectAgent`), [`tools/ops/src/pay-by-name.ts`](tools/ops/src/pay-by-name.ts) |
+| Records (ENSIP-25, 26, 28, payment)       | [`packages/ens/src/records.ts`](packages/ens/src/records.ts)                                                                                |
+| Fleet deployment and delegation           | [`tools/ops/src/ens-fleet.ts`](tools/ops/src/ens-fleet.ts)                                                                                  |
+| Live demo                                 | [`apps/agent/src/ens-page.ts`](apps/agent/src/ens-page.ts), served at [`/ens`](https://pqm-agent.jayden-3af.workers.dev/ens)                |
+
+## Deployed contracts
+
+All testnet. Full tables, transactions and settings in [docs/DEPLOYMENTS.md](docs/DEPLOYMENTS.md).
+
+| Contract or account                         | Network          | Address                                                                                                                             |
+| ------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Agent account                               | Hedera testnet   | [`0.0.11743476`](https://hashscan.io/testnet/account/0.0.11743476)                                                                  |
+| `PQAuthorizer`                              | Hedera testnet   | [`0xc53b8B75B8Ae0ddBb95877E38334c08eE7930456`](https://hashscan.io/testnet/contract/0xc53b8B75B8Ae0ddBb95877E38334c08eE7930456)     |
+| `PQTreasury`                                | Hedera testnet   | [`0x5EF4A1413bf6537C94F0296250cC29edeF1Ce3Ec`](https://hashscan.io/testnet/contract/0x5EF4A1413bf6537C94F0296250cC29edeF1Ce3Ec)     |
+| Ledger / decisions topics                   | Hedera testnet   | [`0.0.11743477`](https://hashscan.io/testnet/topic/0.0.11743477) / [`0.0.11743478`](https://hashscan.io/testnet/topic/0.0.11743478) |
+| `PQAuthorizer`                              | Ethereum Sepolia | [`0x6B54C48124Aa4eB237D7508484b9aE34E9847cD3`](https://sepolia.etherscan.io/address/0x6B54C48124Aa4eB237D7508484b9aE34E9847cD3)     |
+| `PQAccountFactory`                          | Ethereum Sepolia | [`0xf9a764cca705851d4486213b80425461320f6b72`](https://sepolia.etherscan.io/address/0xf9a764cca705851d4486213b80425461320f6b72)     |
+| `QuantumSafeCheck`                          | Ethereum Sepolia | [`0xf4eb241806a2f659fe4e3f9fd00dabe1837f0f36`](https://sepolia.etherscan.io/address/0xf4eb241806a2f659fe4e3f9fd00dabe1837f0f36)     |
+| `PQNameMigrator`                            | Ethereum Sepolia | [`0x4c994cdbdc3d70f233d845549d38c8533353b5bd`](https://sepolia.etherscan.io/address/0x4c994cdbdc3d70f233d845549d38c8533353b5bd)     |
+| Operator `PQAccount` (owns `pqmarkets.eth`) | Ethereum Sepolia | [`0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F`](https://sepolia.etherscan.io/address/0xacBf443da4B6B80Bbd832002e62D44F7C1DfE26F)     |
+| `mm.pqmarkets.eth` `PQAccount`              | Ethereum Sepolia | [`0x391e9BC6C167Ec8E30683399dA75a1E677099f37`](https://sepolia.etherscan.io/address/0x391e9BC6C167Ec8E30683399dA75a1E677099f37)     |
+
+## Setup
+
+Requirements: Node.js 24+, pnpm 12, Foundry.
+
+```sh
+pnpm install
+pnpm -r typecheck && pnpm lint && pnpm -r test   # TypeScript packages
+(cd contracts && forge test)                     # contracts
+```
+
+Run the agent locally with `pnpm --filter @pqm/agent dev` after filling `apps/agent/.dev.vars` (variables listed in [`apps/agent/src/env.ts`](apps/agent/src/env.ts)). Deploy with `pnpm run deploy` in `apps/agent`. Operational scripts are in [`tools/ops`](tools/ops); the offline signing tool is the single file [`tools/operator-signer/dist/operator-signer.html`](tools/operator-signer/dist/operator-signer.html).
+
+Pay an agent by name (checks only, or with `--pay <hbar>`):
+
+```sh
+pnpm --filter @pqm/ops exec tsx src/pay-by-name.ts mm.pqmarkets.eth pqrnarkets.eth pqmarkets-mm.eth
+```
+
+## Scope and limitations
+
+- **Testnet only.** Hedera testnet and Ethereum Sepolia. Revenue figures are testnet amounts.
+- **Classical signatures remain underneath.** Hedera and Ethereum still sign transactions and reach consensus with classical cryptography. Post-Quantum Markets protects ownership and authorization at the application layer: who may release treasury funds, who controls a name, which records are genuine ([SECURITY.md](SECURITY.md)).
+- **ENS governance.** The quantum-safe check stops at `pqmarkets.eth`. `.eth` and the ENS root are controlled by ENS governance.
+- **Little counterparty revenue so far.** The testnet pool is quiet, so swap fees are tiny, and the x402 signal has made few sales. Builder purchases are labelled as tests and excluded.
+- **The Brain's actions so far.** The position on SaucerSwap was opened by the range manager before the Brain was connected. Since then every Brain run has kept the position (in range, within limits), so no on-chain action has yet followed a Brain directive.
+- **The paid model is rarely worth it.** On the quiet testnet market the gate correctly skips the paid input; one purchase was forced and labelled to prove the path ([ECONOMICS.md](docs/ECONOMICS.md) §8).
+- **Uniswap v4 hook not built.** A post-quantum liquidity lock for Uniswap v4 was planned and cut for time. Only `PQAuthorizer` is deployed on Unichain Sepolia (D-51).
 
 ## Documentation
 
-- [Build brief](docs/BUILD_BRIEF.md)
-- [Decisions](docs/DECISIONS.md)
-- [External services](docs/EXTERNAL_SERVICES.md)
+- [Security model](SECURITY.md)
+- [Decisions](docs/DECISIONS.md) and [build brief](docs/BUILD_BRIEF.md)
 - [Economics](docs/ECONOMICS.md)
 - [ENS names](docs/ENS.md)
 - [Market signal (x402)](docs/SIGNAL.md)
 - [Deployments](docs/DEPLOYMENTS.md)
+- [External services](docs/EXTERNAL_SERVICES.md)
+- [Progress reports](docs/PROGRESS.md)
+- [Prize checklist](docs/PRIZE_CHECKLIST.md)
 
 ## Licence
 
