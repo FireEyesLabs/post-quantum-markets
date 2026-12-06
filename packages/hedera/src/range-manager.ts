@@ -88,6 +88,32 @@ export type Sender = (
   gas: { readonly cap: bigint; readonly simulate: boolean },
 ) => Promise<SentCall>;
 
+/**
+ * What the Brain (Strategist, Risk and adaptive survival) tells the manager for one step. Every
+ * field narrows what the configured policy allows; none can widen a configured limit.
+ */
+export interface LpDirective {
+  readonly halfWidthTicks?: number;
+  readonly maxDistanceTicks?: number;
+  readonly centreOffsetTicks?: number;
+  /** Share of the configured maximum position size to use, 0 to 1. */
+  readonly sizeFraction?: number;
+  /** False: no new position is opened (an open one is kept and may still be withdrawn). */
+  readonly allowNew?: boolean;
+  /** Withdraw the open position now. */
+  readonly closeNow?: boolean;
+  /** Why, for the ledger. */
+  readonly reason?: string;
+}
+
+/** Scales an amount by a fraction in [0, 1], in basis points. */
+function scaled(amount: bigint, fraction: number): bigint {
+  const bps = BigInt(
+    Math.round(Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 0)) * 10_000),
+  );
+  return (amount * bps) / 10_000n;
+}
+
 export interface RangeManagerOptions {
   readonly config: NetworkConfig;
   readonly mirror: MirrorClient;
@@ -230,7 +256,19 @@ export class RangeManager {
    * One step of the loop. `halted` comes from the risk checks: while set, the manager only
    * withdraws. Returns the decision, the updated memory and the ledger entries to record.
    */
-  async step(memory: LpMemory, now: Date, halted = false): Promise<LpStepResult> {
+  async step(
+    memory: LpMemory,
+    now: Date,
+    halted = false,
+    directive: LpDirective = {},
+  ): Promise<LpStepResult> {
+    const lp = this.options.config.lp;
+    const policy = {
+      ...lp,
+      halfWidthTicks: directive.halfWidthTicks ?? lp.halfWidthTicks,
+      maxDistanceTicks: directive.maxDistanceTicks ?? lp.maxDistanceTicks,
+      centreOffsetTicks: directive.centreOffsetTicks ?? 0,
+    };
     const nowSeconds = Math.floor(now.getTime() / 1000);
     const today = now.toISOString().slice(0, 10);
     let next: LpMemory =
@@ -241,7 +279,7 @@ export class RangeManager {
     const { pool, position } = snapshot;
 
     // Track how long the position has been stale (the price far from its range).
-    const stale = position !== null && isStale(position, pool.tick, this.options.config.lp);
+    const stale = position !== null && isStale(position, pool.tick, policy);
     next = { ...next, staleSince: stale ? (next.staleSince ?? nowSeconds) : null };
 
     if (next.lastActionAt !== null && nowSeconds - next.lastActionAt < SETTLE_SECONDS) {
@@ -249,7 +287,19 @@ export class RangeManager {
     }
 
     const fee = await mintFeeTinybars(this.options.mirror, this.addresses.factory);
-    const budgets = this.budgets(snapshot, fee.tinybars);
+    const full = this.budgets(snapshot, fee.tinybars);
+    const fraction = directive.sizeFraction ?? 1;
+    const sized = {
+      ...full,
+      hbar: scaled(full.hbar, fraction),
+      other: scaled(full.other, fraction),
+    };
+    // A side cut below its minimum counts as empty, as dust does.
+    const budgets = {
+      ...sized,
+      hbar: sized.hbar >= BigInt(lp.minHbarTinybar) ? sized.hbar : 0n,
+      other: sized.other >= BigInt(lp.minOtherToken) ? sized.other : 0n,
+    };
     const hbarIs0 = this.isHbar(pool.token0);
     const decision = decide(
       {
@@ -261,11 +311,20 @@ export class RangeManager {
         rebalancesToday: next.rebalancesToday,
         hasToken0: (hbarIs0 ? budgets.hbar : budgets.other) > 0n,
         hasToken1: (hbarIs0 ? budgets.other : budgets.hbar) > 0n,
-        halted,
+        halted: halted || directive.closeNow === true,
       },
-      this.options.config.lp,
+      policy,
       nowSeconds,
     );
+
+    if (decision.kind === "open" && directive.allowNew === false) {
+      return {
+        decision: { kind: "hold", reason: `no new positions: ${directive.reason ?? "risk"}` },
+        memory: next,
+        events: [],
+        snapshot,
+      };
+    }
 
     if (this.options.sender === null || decision.kind === "hold") {
       return { decision, memory: next, events: [], snapshot };

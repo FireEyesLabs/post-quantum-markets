@@ -299,6 +299,52 @@ describe("RangeManager", () => {
     expect(result.memory).toMatchObject({ rebalanceDay: "2026-12-06", rebalancesToday: 0 });
   });
 
+  it("follows the Brain's directive: size, width, no new positions and close", async () => {
+    const half = recordingSender();
+    const sized = await manager(new FakeMirror({ hbar: 2_500_000_000n }), half.sender).step(
+      EMPTY_LP_MEMORY,
+      NOW,
+      false,
+      { sizeFraction: 0.5, halfWidthTicks: 1_500 },
+    );
+    expect(sized.decision).toMatchObject({ kind: "open", shape: "ask" });
+    // Half of the 5 HBAR maximum (less liquidity rounding), plus the fee.
+    const value = half.calls[0]?.call.valueTinybars ?? 0n;
+    expect(value <= 250_000_000n + 105_000_000n && value > 249_999_000n + 105_000_000n).toBe(true);
+    if (sized.decision.kind !== "open") throw new Error("expected open");
+    expect(sized.decision.range.tickUpper - sized.decision.range.tickLower).toBe(1_500);
+
+    const blocked = recordingSender();
+    const held = await manager(new FakeMirror({ hbar: 2_500_000_000n }), blocked.sender).step(
+      EMPTY_LP_MEMORY,
+      NOW,
+      false,
+      { allowNew: false, reason: "data is 900 s old" },
+    );
+    expect(held.decision).toEqual({ kind: "hold", reason: "no new positions: data is 900 s old" });
+    expect(blocked.calls).toHaveLength(0);
+
+    const tiny = recordingSender();
+    const dust = await manager(new FakeMirror({ hbar: 2_500_000_000n }), tiny.sender).step(
+      EMPTY_LP_MEMORY,
+      NOW,
+      false,
+      { sizeFraction: 0.01 },
+    );
+    expect(dust.decision).toEqual({ kind: "hold", reason: "no inventory to provide" });
+
+    const closing = recordingSender();
+    const closed = await manager(
+      new FakeMirror({
+        hbar: 1_700_000_000n,
+        positions: { "551": { tickLower: -76350, tickUpper: -75750, liquidity: 371990609n } },
+      }),
+      closing.sender,
+    ).step(EMPTY_LP_MEMORY, NOW, false, { closeNow: true });
+    expect(closed.decision.kind).toBe("close");
+    expect(closing.calls).toHaveLength(1);
+  });
+
   it("mints from WHBAR inventory, sending only the fee as HBAR", async () => {
     const mirror = new FakeMirror({ hbar: 1_500_000_000n, whbar: 363_312_635n });
     const { calls, sender } = recordingSender();

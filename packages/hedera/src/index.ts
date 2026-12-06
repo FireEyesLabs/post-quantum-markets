@@ -54,6 +54,7 @@ export {
   RangeManager,
   SETTLE_SECONDS,
   type LpEvent,
+  type LpDirective,
   type LpMemory,
   type LpSnapshot,
   type LpStepResult,
