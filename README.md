@@ -16,6 +16,26 @@ A self-funding market-making agent on Hedera, secured with post-quantum signatur
 
 All links derive from one configuration value, `agent.publicUrl` in [`packages/shared/config/testnet.json`](packages/shared/config/testnet.json).
 
+## Findings
+
+Building this turned up three problems that affect anyone doing the same. Each is reported or documented with numbers.
+
+- **ZKNOX ML-DSA keys never verify on chain** ([ZKNoxHQ/ETHDILITHIUM#41](https://github.com/ZKNoxHQ/ETHDILITHIUM/issues/41)). The upstream JavaScript helper expands ML-DSA public keys without the NTT and the 2^13 shift that `ZKNOX_dilithium` expects, so its keys never verify. We tested that it fails closed (a valid signature is rejected) and fixed the expansion in `@pqm/pq`, using FIPS 204 Algorithm 41 (D-24).
+- **The Hiero JavaScript SDK breaks HCS writes on Cloudflare Workers** ([hiero-ledger/hiero-sdk-js#4856](https://github.com/hiero-ledger/hiero-sdk-js/issues/4856)). Its browser build hashes with `window.crypto`, which Workers do not have. Every HCS write failed after it had already reached consensus, and chunked messages stopped after the first chunk. A one-line patch, pinned in the lockfile and covered by a test, fixes it until upstream does (D-35).
+- **Contract code is now 7.65× more expensive to deploy on Sepolia** ([EIP-8037](https://eips.ethereum.org/EIPS/eip-8037)). Code deposit costs 1,530 gas per byte, up from 200. Creating one 5,666-byte `PQAccount` measured 8,682,464 gas on Sepolia, against about 1.2M in Foundry, whose EVM still charges 200 per byte (5,666 × 1,530 = 8,668,980). Local gas reports understate deployments on upgraded networks (D-50).
+
+**Key numbers**
+
+| What                                                       | Value                                                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Falcon-512 verification on chain (`ZKNOX_falcon.verify`)   | 3.69M gas                                                                                                                                   |
+| One treasury release on Hedera testnet (Falcon-authorised) | 3.78M gas, 6.59 HBAR fee ([tx](https://hashscan.io/testnet/transaction/0xf779a080a9849d86422df1ec9bc579f0a0c72339859aff449cee9ad378587a90)) |
+| Signature sizes                                            | Falcon-512: 656 B (666 padded); ML-DSA-44: 2,420 B                                                                                          |
+| Tests                                                      | 187 TypeScript, 103 Foundry                                                                                                                 |
+| Key recovery delay (`PQAuthorizer.RECOVERY_DELAY`)         | 2 days                                                                                                                                      |
+| Treasury setting changes (`PQTreasury.CHANGE_DELAY`)       | 3 days                                                                                                                                      |
+| Treasury payout period                                     | 1 day, capped at 100 HBAR and 100 USDC                                                                                                      |
+
 ## How it works
 
 ```mermaid
@@ -120,7 +140,7 @@ pnpm --filter @pqm/ops exec tsx src/pay-by-name.ts mm.pqmarkets.eth pqrnarkets.e
 - **Classical signatures remain underneath.** Hedera and Ethereum still sign transactions and reach consensus with classical cryptography. Post-Quantum Markets protects ownership and authorization at the application layer: who may release treasury funds, who controls a name, which records are genuine ([SECURITY.md](SECURITY.md)).
 - **ENS governance.** The quantum-safe check stops at `pqmarkets.eth`. `.eth` and the ENS root are controlled by ENS governance.
 - **Little counterparty revenue so far.** The testnet pool is quiet, so swap fees are tiny, and the x402 signal has made few sales. Builder purchases are labelled as tests and excluded.
-- **One Brain-driven action so far.** Position #552 was opened by the range manager's rules before the Brain was connected. After each run the Brain now reviews the open position against the range it would choose; on 2026-12-06 it judged #552 too narrow for the volatile regime (half-width 615 against 1,515 ticks), Risk allowed it, and the agent [withdrew it](https://hashscan.io/testnet/transaction/0xd4fec0395f72c88f184252afc4332f32ff75082efd5488884930dcf2b57cd0b3) and [reopened it as #562](https://hashscan.io/testnet/transaction/0xceb9dd00d27684b2a7c4a9c64d073f2b456e2ba32061485dddc4745d32b27d69) at the Brain's range. Other reviews have kept the position.
+- **One Brain-driven action so far.** Position #552 was opened by the range manager's rules before the Brain was connected. After each run the Brain now reviews the open position against the range it would choose. On 2026-12-06 we triggered one Brain run manually from the admin route, so the review would happen within the demo window; the decision and its execution were the agent's own. It judged #552 too narrow for the volatile regime (half-width 615 against 1,515 ticks), Risk allowed it, and the agent [withdrew it](https://hashscan.io/testnet/transaction/0xd4fec0395f72c88f184252afc4332f32ff75082efd5488884930dcf2b57cd0b3) and [reopened it as #562](https://hashscan.io/testnet/transaction/0xceb9dd00d27684b2a7c4a9c64d073f2b456e2ba32061485dddc4745d32b27d69) at the Brain's range. Other reviews have kept the position.
 - **The paid model is rarely worth it.** On the quiet testnet market the gate correctly skips the paid input; one purchase was forced and labelled to prove the path ([ECONOMICS.md](docs/ECONOMICS.md) §8).
 - **Uniswap v4 hook not built.** A post-quantum liquidity lock for Uniswap v4 was planned and cut for time. Only `PQAuthorizer` is deployed on Unichain Sepolia (D-51).
 
