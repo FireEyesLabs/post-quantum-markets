@@ -34,3 +34,32 @@ export {
   type RangePolicy,
   type RangeShape,
 } from "./range.js";
+export {
+  costBenefitGate,
+  DEFAULT_GATE_POLICY,
+  type GateInput,
+  type GatePolicy,
+  type GateVerdict,
+} from "./gate.js";
+export {
+  combineOpinion,
+  DEFAULT_THRESHOLDS,
+  MODE_PARAMS,
+  paramsFor,
+  ruleMode,
+  type MarketFeatures,
+  type Mode,
+  type ModeDecision,
+  type ModelOpinion,
+  type ModeParams,
+  type ModeThresholds,
+} from "./modes.js";
+export { assessRisk, type RiskInput, type RiskLimits, type RiskVerdict } from "./risk.js";
+export {
+  survivalState,
+  type SurvivalState,
+  type SurvivalThresholds,
+  type SurvivalTier,
+} from "./survival.js";
+export { newsShock, realisedVolatility, type Headline, type TickSample } from "./market.js";
+export { buildSignal, type Signal, type SignalInput } from "./signal.js";

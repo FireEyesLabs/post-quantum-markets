@@ -32,6 +32,8 @@ export interface RangePolicy {
   readonly maxRebalancesPerDay: number;
   /** Slippage allowed on mint and withdrawal amounts, in basis points. */
   readonly slippageBps: number;
+  /** Shift of a centred range's centre from the price, in ticks; set by the Strategist. */
+  readonly centreOffsetTicks?: number;
 }
 
 export interface PositionView extends Range {
@@ -93,12 +95,17 @@ export function chooseRange(
   halfWidthTicks: number,
   hasToken0: boolean,
   hasToken1: boolean,
+  centreOffsetTicks = 0,
 ): { range: Range; shape: RangeShape } | null {
   const width = Math.max(tickSpacing, floorTick(halfWidthTicks, tickSpacing));
   const below = floorTick(tick, tickSpacing);
   if (hasToken0 && hasToken1) {
-    const tickLower = floorTick(tick - width, tickSpacing);
-    return { range: { tickLower, tickUpper: below + width + tickSpacing }, shape: "centred" };
+    // The offset may not move the range off the price: it must still contain the current tick.
+    const offset = Math.max(-width + tickSpacing, Math.min(width - tickSpacing, centreOffsetTicks));
+    const centre = floorTick(tick + offset, tickSpacing);
+    const tickLower = Math.min(floorTick(centre - width, tickSpacing), below);
+    const tickUpper = Math.max(centre + width + tickSpacing, below + tickSpacing);
+    return { range: { tickLower, tickUpper }, shape: "centred" };
   }
   if (hasToken0) {
     // Entirely above the price: holds only token0 until the price rises into it.
@@ -126,6 +133,7 @@ export function decide(state: PolicyState, policy: RangePolicy, now: number): De
     policy.halfWidthTicks,
     state.hasToken0,
     state.hasToken1,
+    policy.centreOffsetTicks,
   );
   if (position === null) {
     return next === null
@@ -152,6 +160,7 @@ export function decide(state: PolicyState, policy: RangePolicy, now: number): De
     policy.halfWidthTicks,
     state.hasToken0 || amounts.token0,
     state.hasToken1 || amounts.token1,
+    policy.centreOffsetTicks,
   );
   if (replacement === null) return { kind: "close", reason: "stale, no inventory" };
   return {
